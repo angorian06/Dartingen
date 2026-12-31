@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AudioToolbox
 
 @main
 struct DartingenApp:App {
@@ -10,107 +11,303 @@ struct DartingenApp:App {
         }
     }
 }
+private let amber = Color(red:1,green:0.455,blue:0.196)
+private enum Panel:String,Identifiable {
+    case picker, settings, lesson, online, ranking
+    var id:String {rawValue}
+}
+private func mm(_ n:Double) -> String {
+    String(format:"%.2f mm",n).replacingOccurrences(of:".",with:",")
+}
 struct Home:View {
     @EnvironmentObject var store:PlayerStore
     @State private var mode = 301
+    @State private var hard = false
     @State private var playing = false
-    var body: some View {
+    @State private var panel:Panel?
+    @State private var pending = false
+    @State private var reset = false
+    private func play(_ game:Int) {
+        mode = game
+        if panel == nil { playing = true }
+        else { pending = true;panel = nil }
+    }
+    private func big(_ title:String,_ symbol:String,_ action:Panel,_ primary:Bool = false) -> some View {
+        Button {if action == .picker && mode <= 0 {mode = 301};panel = action} label:{
+            HStack(spacing:14) {
+                Image(systemName:symbol).frame(width:24)
+                Text(title).font(.headline)
+                Spacer()
+                Image(systemName:"arrow.right")
+            }.padding(.horizontal,18).frame(height:54)
+                .foregroundColor(primary ? .black : .white)
+                .background(primary ? amber : Color(red:0.23,green:0.16,blue:0.12),in:RoundedRectangle(cornerRadius:15))
+        }
+    }
+    private func nav(_ name:String,_ icon:String) -> some View {
+        VStack(spacing:7) {
+            Image(systemName:icon).font(.title2)
+            Text(name).font(.footnote)
+        }.foregroundColor(.white).frame(maxWidth:.infinity,minHeight:54)
+    }
+    private var menu:some View {
+        VStack(spacing:11) {
+            Text("301   /   501   /   CRICKET").font(.caption.bold()).tracking(2).foregroundColor(.orange)
+            big("Maça başla","play.fill",.picker,true)
+            big("Çevrimiçi oyna","globe",.online)
+            HStack {
+                Button { play(0) } label:{Label("Antrenman",systemImage:"scope").frame(maxWidth:.infinity,minHeight:46)}
+                Divider().frame(height:22)
+                Button { panel = .lesson } label:{Label("Kalibrasyon",systemImage:"slider.horizontal.3").frame(maxWidth:.infinity,minHeight:46)}
+            }.font(.subheadline.bold()).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.72)
+            Divider().overlay(Color.white.opacity(0.2))
+            HStack {
+                NavigationLink { Workshop() } label:{nav("Dartlarım","pencil.tip")}
+                Button {panel = .ranking} label:{nav("Sıralama","trophy")}
+                NavigationLink { Profile() } label:{nav("Profil","person.crop.circle")}
+            }
+        }.padding(.bottom,9)
+    }
+    private func option(_ key:WritableKeyPath<Player,Bool?>) -> Binding<Bool> {
+        Binding(get:{store.player[keyPath:key] ?? true},set:{v in
+            var p = store.player;p[keyPath:key] = v;store.save(p)
+        })
+    }
+    @ViewBuilder private func sheet(_ page:Panel) -> some View {
         NavigationStack {
-            ZStack {
-                GeometryReader { g in
+            Form {
+                switch page {
+                case .picker:
+                    Section("Maça başla") {
+                        Picker("Oyun",selection:$mode) {
+                            Text("301").tag(301);Text("501").tag(501);Text("Cricket").tag(-1)
+                        }.pickerStyle(.segmented)
+                        Picker("Bilgisayar",selection:$hard) {
+                            Text("Kolay").tag(false);Text("Zor").tag(true)
+                        }.pickerStyle(.segmented)
+                        Text(mode == -1 ? "15–20 ve merkezi üçer işaretle kapat. Puanın rakibinden düşük olmamalı." : "Çift halka veya kırmızı merkezle sıfıra in.")
+                        Button("Maça başla"){play(mode)}.buttonStyle(.borderedProminent)
+                    }
+                case .settings:
+                    Section("Ayarlar") {
+                        Toggle("Ses",isOn:option(\.soundOn))
+                        Toggle("Titreşim",isOn:option(\.hapticOn))
+                        Toggle("Cam el",isOn:option(\.glassOn))
+                        Button("Kalibrasyon"){panel = .lesson}
+                        NavigationLink("Hesabım ve iCloud"){AccountScreen()}
+                        NavigationLink("Gizlilik"){Text("İlerleme cihazında saklanır. Yalnızca yedeklemeyi seçersen özel iCloud alanına aktarılır. Çevrimiçi oyun tarayıcıdaki ayrı oturumunu kullanır.").padding()}
+                    }
+                case .lesson:
+                    Section("Atış kalibrasyonu") {
+                        Text("1. Sarı hedefe üç ok at. Beş hedefle ilk 15 atışı tamamla.")
+                        Text("2. İkinci seride hedefler farklı sırada gelir. Ölçüm boyunca kişisel ayar kapalıdır.")
+                        Text("3. Sonucu karşılaştır. Kabul yeni ayarı uygular. Vazgeç ölçümü siler ve mevcut ayarı korur.")
+                        if let current = store.player.calibration {
+                            Text("Etkin ayar · "+current.summary)
+                        } else {Text("Standart ayar etkin")}
+                        if let old = store.player.previousCalibration {Text("Önceki · "+old.summary)}
+                        Button("İlk 15 atışa başla"){play(-2)}.buttonStyle(.borderedProminent)
+                        Button("Sıfırla",role:.destructive){reset = true}
+                    }
+                case .online,.ranking:
+                    Section(page == .online ? "Çevrimiçi oyna" : "Günlük sıralama") {
+                        Text(page == .online ? "Web menüsünde Çevrimiçi oyna’yı seç. Sıralı düello ve günlük yarış burada açılır." : "Web menüsünde Sıralama’ya dokun. Günlük yarışta en az okla bitiren kazanır.")
+                        Text("Web hesabı ve iPhone’daki ilerleme ayrıdır.").font(.footnote)
+                        Link("Web oyununu aç ↗",destination:URL(string:"https://oche-darts-kh26.niftyspool8192.chatgpt.site/pub/index.html")!)
+                    }
+                }
+            }.toolbar {ToolbarItem(placement:.cancellationAction){Button("Kapat"){panel = nil}}}
+            .alert("Tüm kalibrasyon ayarları silinsin mi?",isPresented:$reset) {
+                Button("Vazgeç",role:.cancel){}
+                Button("Sıfırla",role:.destructive){store.clearTune()}
+            }
+        }.presentationDetents([.medium,.large])
+    }
+    var body:some View {
+        NavigationStack {
+            GeometryReader { g in
+                ZStack {
                     Image(uiImage:Media.room).resizable().scaledToFill()
                         .frame(width:g.size.width,height:g.size.height).clipped()
-                }.ignoresSafeArea()
-                LinearGradient(colors:[.black.opacity(0.65),.black.opacity(0.1),.black.opacity(0.95)],startPoint:.top,endPoint:.bottom).ignoresSafeArea()
-                VStack(spacing:18) {
-                    HStack(spacing:9) {
-                        Image(systemName:"target").font(.system(size:39,weight:.bold)).foregroundColor(.orange)
-                        (Text("DART").foregroundColor(.white) + Text("INGEN").foregroundColor(Color(red:1,green:0.46,blue:0.19)))
-                            .font(.system(size:42,weight:.black)).italic().tracking(-1.6)
-                            .lineLimit(1).minimumScaleFactor(0.55)
+                    LinearGradient(colors:[.black.opacity(0.18),.clear,.black.opacity(0.84),.black],startPoint:.top,endPoint:.bottom)
+                    ScrollView(showsIndicators:false) {
+                        VStack {
+                            HStack {
+                                Image(uiImage:Media.brand).resizable().scaledToFit().frame(maxWidth:205).accessibilityLabel("Dartingen")
+                                Spacer()
+                                Button {panel = .settings} label:{
+                                    Image(systemName:"slider.horizontal.3").font(.title3).frame(width:46,height:46).background(.black.opacity(0.66),in:Circle()).foregroundColor(.white)
+                                }
+                            }
+                            Spacer(minLength:90)
+                            menu
+                        }.padding(.horizontal,20).frame(maxWidth:580,minHeight:g.size.height)
+                        .frame(maxWidth:.infinity)
                     }
-                    .accessibilityElement(children:.ignore)
-                    .accessibilityLabel("Dartingen")
-                    .frame(maxWidth:300,minHeight:66)
-                    Text("\(store.player.name)   ·   Sv. \(store.player.level)   ·   \(store.player.xp) XP").font(.headline)
-                    Spacer(minLength:4)
-                    Picker("Oyun",selection:$mode){
-                        Text("301").tag(301);Text("501").tag(501);Text("Cricket").tag(-1)
-                    }.pickerStyle(.segmented)
-                    Button {playing = true} label:{
-                        Label("Bilgisayara karşı oyna",systemImage:"play.fill").frame(maxWidth:.infinity).font(.headline)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).foregroundColor(.black)
-                    HStack {
-                        NavigationLink {Workshop()} label:{Label("Dartlarım",systemImage:"scope").frame(maxWidth:.infinity)}
-                        NavigationLink {AccountScreen()} label:{Label("Hesabım",systemImage:"person.crop.circle").frame(maxWidth:.infinity)}
-                    }.buttonStyle(.bordered).controlSize(.large).tint(.white)
-                }.padding(22).frame(maxWidth:560)
+                }
+            }.background(.black).toolbar(.hidden,for:.navigationBar)
+            .onAppear {
+                Media.warm()
+                #if DEBUG
+                if CommandLine.arguments.contains(where:{ ["-previewMatch","-previewRelease","-previewFlight","-previewImpact"].contains($0) }){play(301)}
+                #endif
             }
-            #if DEBUG
-            .onAppear { if CommandLine.arguments.contains("-previewMatch") { playing = true } }
-            #endif
-            .fullScreenCover(isPresented:$playing){GameScreen(mode:mode).environmentObject(store)}
+            .sheet(item:$panel,onDismiss:{if pending {pending = false;playing = true}}){sheet($0)}
+            .fullScreenCover(isPresented:$playing){GameScreen(mode:mode,hard:hard).environmentObject(store)}
         }
     }
 }
-struct Launch {
-    let target:CGPoint
-    let start:Date
-    let duration:TimeInterval
-    let cpu:Bool
-    let lift:Double
+extension PlayerStore {
+    func clearTune() {
+        var p = player;p.calibration = nil;p.previousCalibration = nil;save(p)
+    }
+}
+extension Adjustment {
+    var summary:String {
+        String(format:"%.2f° · %+.2f%% · X %+.1f / Y %+.1f mm",v[0]*180/Double.pi,v[1]*100,v[2],v[3])
+    }
+}
+struct Profile:View {
+    @EnvironmentObject var store:PlayerStore
+    @State private var tab = 0
+    var body:some View {
+        let p = store.player
+        List {
+            NavigationLink("Hesabım ve iCloud"){AccountScreen()}
+            Text("\(p.name) · Sv. \(p.level) · \(p.xp) XP")
+            ProgressView(value:Double(p.level == 20 ? 160 : p.xp%160),total:160)
+            Picker("Profil",selection:$tab){
+                Text("Profil").tag(0);Text("Kariyer").tag(1);Text("Ödüller").tag(2)
+            }.pickerStyle(.segmented)
+            if tab == 0 {
+                LabeledContent("Galibiyet / Mağlubiyet",value:"\(p.wins) / \(p.losses)")
+                LabeledContent("İsabet / Atılan ok",value:"\(p.hits) / \(p.throwsMade)")
+                LabeledContent("Kırmızı merkez",value:String(p.bulls))
+                let hits = p.impacts ?? []
+                if !hits.isEmpty {
+                    Text("Son \(hits.count) ok · İsabet yoğunluğu")
+                    Image(uiImage:Media.board).resizable().aspectRatio(1,contentMode:.fit).clipShape(Circle()).opacity(0.7)
+                        .overlay(GeometryReader { g in
+                            let r = g.size.width/2
+                            ForEach(hits.indices,id:\.self){i in
+                                let point = hits[i]
+                                Circle().fill(i >= hits.count-3 ? Color.white : Color.orange.opacity(0.6)).frame(width:7,height:7)
+                                    .shadow(color:.orange,radius:6).position(x:r+point.x*r/231,y:r-point.y*r/227)
+                            }
+                        }).clipped()
+                }
+            } else if tab == 1 {
+                ForEach([10,50,100,250,500,1000],id:\.self){n in
+                    Label("\(n) ok · \(min(n,p.throwsMade))/\(n)",systemImage:p.throwsMade >= n ? "checkmark.seal.fill" : "scope")
+                }
+            } else {
+                ForEach(["tip","body","wing"],id:\.self){k in
+                    let items = Parts.list(k)
+                    let unlocked = items.filter{$0.level <= p.level}.count
+                    LabeledContent(k == "tip" ? "Uç" : k == "body" ? "Gövde" : "Kanat",value:"\(unlocked) / \(items.count)")
+                }
+                NavigationLink("Dartlarım"){Workshop()}
+            }
+        }.navigationTitle("Profil").navigationBarTitleDisplayMode(.inline)
+    }
+}
+struct Landed {
+    let shot:Launch, date:Date
+    var point:CGPoint {shot.target}
+    var hit:Hit {Board.score(point)}
 }
 @MainActor final class Table:ObservableObject {
     @Published var match:Match
-    @Published var landed:[CGPoint] = []
+    @Published var landed:[Landed] = []
     @Published var flight:Launch?
-    @Published var message = "Yukarı kaydır ve bırak"
-    @Published var lastPoints:Int?
+    @Published var message = "Eldeki darttan hedefe doğru savur"
     @Published var locked = false
+    @Published var pauseSeries = false
+    @Published var result:Adjustment?
+    @Published var rows:[Measurement] = []
+    let hard:Bool, lesson:Bool
+    private let targets:[Int]
+    var targetNumber:Int {targets[min(9,(rows.count)/3)]}
+    var target:CGPoint {Board.target(targetNumber,radius:138)}
     private var job:Task<Void,Never>?
-    init(_ mode:Int){match = Match(mode)}
+    init(_ mode:Int,hard:Bool) {
+        self.hard = hard;lesson = mode == -2
+        match = Match(mode == -2 ? 0 : mode)
+        let offset = Int.random(in:0..<20)
+        let ids = (0..<5).map { i -> Int in
+            let index = (offset+4*i+Int.random(in:0..<4))%20
+            return Board.order[index]
+        }.shuffled()
+        targets = ids+Array(ids.dropFirst(2))+Array(ids.prefix(2))
+    }
+    var snapshot:Date?
+    func preview(_ l:ArenaLayout) {
+        #if DEBUG
+        let args = CommandLine.arguments
+        guard args.contains("-previewRelease") || args.contains("-previewFlight") || args.contains("-previewImpact") else {return}
+        let shot = Launch(target:Board.target(20,radius:105),start:Date(),speed:10000,initial:l.stance(1,-0.3,0.75))
+        locked = true
+        if args.contains("-previewImpact") {
+            snapshot = shot.start.addingTimeInterval(0.13)
+            landed = [Landed(shot:shot,date:shot.start)]
+            match.apply(Board.score(shot.target))
+        } else {
+            let dt = args.contains("-previewRelease") ? shot.flick*0.72 : shot.flick+2*shot.duration*0.22
+            snapshot = shot.start.addingTimeInterval(dt)
+            flight = shot
+        }
+        #endif
+    }
     func stop(){job?.cancel();job = nil}
-    func start(_ point:CGPoint,store:PlayerStore,lift:Double = 0) {
+    func start(_ point:CGPoint,store:PlayerStore,speed:Double = 8300,grip:Grip? = nil,motion:Motion? = nil) {
         guard !locked, match.winner == nil else {return}
-        let dart = store.player.active
         let cpu = match.player == 1
         locked = true
-        let seconds = 0.49*sqrt(Double(dart.grams)/23)/(1+Parts.effect(dart,2)/100)
-        flight = Launch(target:point,start:Date(),duration:seconds,cpu:cpu,lift:lift)
+        let shot = Launch(target:point,start:Date(),speed:speed,initial:grip)
+        flight = shot
         message = cpu ? "Bilgisayar atıyor" : "Atış…"
+        if store.player.soundOn != false { AudioServicesPlaySystemSound(1104) }
         job = Task { [weak self] in
             do {
-                try await Task.sleep(nanoseconds:UInt64(seconds*1e9))
+                try await Task.sleep(nanoseconds:UInt64((shot.flick+shot.duration*2)*1e9))
                 guard let self else {return}
                 self.flight = nil
-                self.landed.append(point)
+                self.landed.append(Landed(shot:shot,date:Date()))
                 let hit = Board.score(point)
                 self.match.apply(hit)
-                self.lastPoints = hit.value
                 self.message = self.match.bust ? "Geçersiz tur" : hit.value == 0 ? "Iska" : "\(hit.label) · \(hit.value) puan"
                 var p = store.player
-                if !cpu {
+                if p.soundOn != false { AudioServicesPlaySystemSound(1105) }
+                if !cpu && p.hapticOn != false {UIImpactFeedbackGenerator(style:.rigid).impactOccurred()}
+                if self.lesson, let motion {
+                    let row = Measurement(motion:motion,target:self.target)
+                    self.rows.append(row)
+                } else if !cpu {
                     p.throwsMade += 1
                     if hit.value > 0 {p.hits += 1}
                     if hit.value == 50 {p.bulls += 1}
-                    UIImpactFeedbackGenerator(style:.rigid).impactOccurred()
+                    p.impacts = Array(((p.impacts ?? [])+[point]).suffix(150))
                 }
-                if let winner = self.match.winner {
+                if let winner = self.match.winner, self.match.mode != 0 {
                     if winner == 0 {p.wins += 1} else {p.losses += 1}
                 }
-                if !cpu || self.match.winner != nil {store.save(p)}
-                try await Task.sleep(nanoseconds:650_000_000)
-                self.lastPoints = nil
+                if !self.lesson && (!cpu || self.match.winner != nil) {store.save(p)}
+                let full = self.match.count == 3
+                try await Task.sleep(nanoseconds:full ? 2_990_000_000 : 650_000_000)
+                if self.lesson && self.rows.count == 30 {
+                    self.result = (p.calibration ?? Adjustment()).fit(self.rows)
+                    return
+                }
                 guard self.match.winner == nil else {return}
-                if self.match.count == 3 || self.match.bust {
-                    try await Task.sleep(nanoseconds:700_000_000)
+                if full || self.match.bust {
                     self.match.advance();self.landed = []
+                    if self.lesson && self.rows.count == 15 {self.pauseSeries = true;return}
                 }
                 if self.match.player == 1 {
                     self.message = "Bilgisayarın sırası"
                     try await Task.sleep(nanoseconds:550_000_000)
                     self.locked = false
-                    self.start(self.match.opponent(),store:store)
+                    self.start(self.match.opponent(hard:self.hard),store:store)
                 } else {
                     self.message = "Yukarı kaydır ve bırak";self.locked = false
                 }
@@ -119,102 +316,201 @@ struct Launch {
     }
     func rematch(){
         stop();match = Match(match.mode);flight = nil;landed = []
-        message = "Yukarı kaydır ve bırak";lastPoints = nil;locked = false
+        message = "Yukarı kaydır ve bırak";locked = false
     }
 }
-
-struct ArenaLayout {
-    let size:CGSize
-    var w:Double { Double(size.width) }
-    var h:Double { Double(size.height) }
-    var r:Double { min(w*0.39,h*0.257) }
-    var cy:Double { h*0.42 }
-    func point(_ target:CGPoint) -> CGPoint {
-        CGPoint(x:w/2+Double(target.x)*r/225,y:cy-Double(target.y)*r/225)
+struct ThumbMask:Shape {
+    let front:Bool, full:Bool
+    func path(in rect:CGRect) -> Path {
+        if full {return Path(rect)}
+        var p = Path()
+        if !front {p.addRect(rect)}
+        let outline:[(Double,Double)] = [(-15,1),(2,0),(26,3),(34,38),(-15,38)]
+        for (i,pt) in outline.enumerated() {
+            let xy = CGPoint(x:CGFloat(pt.0+94)*rect.width/390,y:CGFloat(pt.1+135)*rect.height/480)
+            if i == 0 {p.move(to:xy)} else {p.addLine(to:xy)}
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+struct Arm:View {
+    let layout:ArenaLayout, grip:Grip, progress:Double, front:Bool
+    var body:some View {
+        let a = grip, l = layout
+        let phase = unit(progress/0.42)
+        let swing = sin((2-progress)*progress*Double.pi)
+        let id = min(26,Int((12*(a.bend+(1-a.bend)*unit(phase*4))+phase*14).rounded()))
+        let k = min(l.w/259,l.h/424,max(a.k*1.02,(l.h-a.y)/245))
+        let retreat = smooth((progress-0.30)/0.70)
+        let wrist = 0.37-0.12*a.bend-0.26*a.flick-0.22*swing
+        let x = a.x+l.r*(-0.145*swing+0.55*retreat)
+        let y = a.y+l.r*(2.9*retreat-0.235*swing)
+        if !front || phase <= 0.16 {
+            Image(uiImage:Media.hand(id)).resizable()
+                .frame(width:390*k,height:480*k)
+                .clipShape(ThumbMask(front:front,full:phase > 0.16),style:FillStyle(eoFill:true))
+                .rotationEffect(.radians(wrist),anchor:UnitPoint(x:94.0/390,y:135.0/480))
+                .position(x:x+101*k,y:y+105*k)
+        }
+    }
+}
+struct Impact:View {
+    let hit:Landed, age:Double, point:CGPoint, size:CGSize
+    var body:some View {
+        let t = unit(age/0.38)
+        let px = min(size.width-36,max(36,point.x))
+        let py = min(size.height-90,max(90,point.y))
+        ZStack {
+            if hit.point.x*hit.point.x+hit.point.y*hit.point.y < 50625 {
+                Canvas {ctx,_ in
+                    for i in 0..<19 {
+                        let angle = Double(i)*2.4
+                        let radius = (1-pow(1-t,3))*Double(11+i%7*4)
+                        let x = Double(point.x)+radius*cos(angle)
+                        let y = Double(point.y)+radius*sin(angle)+20*t*t
+                        let rect = CGRect(x:x,y:y,width:1.6,height:2.6)
+                        ctx.fill(Path(ellipseIn:rect),with:.color(.yellow.opacity(0.8*(1-t))))
+                    }
+                }
+            }
+            Text(String(hit.hit.value)).font(.system(size:49,weight:.black))
+                .foregroundColor(.yellow).shadow(color:.black,radius:2,y:3)
+                .scaleEffect(1+0.21*sin(Double.pi*unit(age/0.15)))
+                .position(x:px,y:py-12-24*t).opacity(unit((0.61-age)/0.17))
+        }
+    }
+}
+struct Replay {
+    let amount:Double, x:Double, y:Double, zoom:Double
+    init(_ shots:[Landed],_ l:ArenaLayout,_ age:Double) {
+        let a = shots.count == 3 ? smooth((age-0.62)/0.52)*(1-smooth((age-2.44)/0.51)) : 0
+        amount = a
+        let points = shots.map{l.point($0.point)}.filter{hypot(Double($0.x)-l.w/2,Double($0.y)-l.cy) < l.r}
+        let xs = points.map{Double($0.x)}, ys = points.map{Double($0.y)}
+        let left = (xs.min() ?? l.w/2)-l.r*0.39
+        let right = (xs.max() ?? l.w/2)+l.r*0.09
+        let top = (ys.min() ?? l.cy)-l.r*0.14
+        let bottom = (ys.max() ?? l.cy)+l.r*0.14
+        let k = min(2.6,0.91*l.w/(right-left),0.58*l.h/(bottom-top))
+        zoom = 1+a*(k-1)
+        x = a*(l.w/2-(left+right)/2)
+        y = a*(l.h/2-(top+bottom)/2)
     }
 }
 struct Playfield:View {
     @ObservedObject var table:Table
-    let layout:ArenaLayout
-    let dart:Dart
-    let hold:Double
-    let time:Date
-    var progress:Double {
-        guard let f = table.flight else {return 0}
-        return min(1,max(0,time.timeIntervalSince(f.start)/f.duration))
+    let layout:ArenaLayout, dart:Dart, grip:Grip, time:Date, glass:Bool
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var age:Double {time.timeIntervalSince(table.landed.last?.date ?? time)}
+    var follow:Double {unit((table.flight?.elapsed(time) ?? 0)/0.305)}
+    var showHand:Bool {
+        glass && table.match.player == 0 && (!table.locked || (table.flight != nil && follow < 1))
     }
-    var resting:Placement {
-        let k = min(layout.r/125,layout.w/275)
-        return Placement(x:layout.w/2+layout.r*0.30-47*k,y:layout.cy+layout.r*(1.47-(table.flight?.lift ?? hold)*0.39)+13*k,scale:k,angle:-1.29,depth:0.44,roll:0.44)
-    }
-    var poses:[Placement] {
-        let k = layout.r/290
-        var a = table.landed.map { target -> Placement in
-            let p = layout.point(target)
-            return Placement(x:p.x,y:p.y,scale:k,angle:-1.13,depth:1.17,roll:0.4)
+    func poses(_ replay:Replay) -> [Placement] {
+        let l = layout
+        var a = table.landed.map { item -> Placement in
+            let p = l.point(item.point)
+            let t = max(0,time.timeIntervalSince(item.date))
+            let seat = 1-0.075*(1-exp(-t/0.015))
+            let flex = 0.037*sin(t*63)*exp(-t/0.048)
+            let angle = replay.amount*0.71
+            let px = l.w/2+(Double(p.x)-l.w/2)*cos(angle)
+            return Placement(x:px,y:p.y,scale:l.r/290*seat,angle:item.shot.yaw+angle,depth:item.shot.pitch(1)+flex,roll:0.42)
         }
-        if let f = table.flight {
-            let u = progress, end = layout.point(f.target)
-            var p = resting
-            let t = f.duration/2
-            let arc = 4905*t*t*u*(1-u)*layout.r/225
-            p.x += (end.x-p.x)*u
-            p.y += (end.y-p.y)*u-arc
-            p.scale = p.scale/(1+u*(p.scale/k-1))
-            p.angle += 0.16*u;p.depth += 0.73*u
-            a.append(p)
-        } else if !table.locked && table.match.player == 0 { a.append(resting) }
+        if let f = table.flight {a.append(f.pose(l,time))}
+        else if !table.locked && table.match.player == 0 {a.append(grip.pose(l))}
         return a
+    }
+    var board:some View {
+        let l = layout
+        return Image(uiImage:Media.board).resizable()
+            .frame(width:l.r*1254/610,height:l.r*1254/622)
+            .offset(x:l.r*5/610,y:-l.r*6/622)
+            .frame(width:2*l.r,height:2*l.r).clipShape(Circle())
+            .background(Circle().fill(Color(red:1,green:0.78,blue:0.46)).scaleEffect(1.036))
+            .overlay(Circle().stroke(Color(red:1,green:0.96,blue:0.8),lineWidth:1.5).scaleEffect(1.02))
+            .shadow(color:amber,radius:14).position(x:l.w/2,y:l.cy)
     }
     var body:some View {
         let l = layout
-        let p = resting
-        let u = progress
-        let handFrame = min(26,Int((table.flight?.lift ?? hold)*10+u*55))
-        ZStack(alignment:.topLeading){
-            Circle().fill(.orange.opacity(0.85)).frame(width:2*l.r+5,height:2*l.r+5)
-                .shadow(color:.orange,radius:16).position(x:l.w/2,y:l.cy)
-            Image(uiImage:Media.board).resizable()
-                .frame(width:l.r*1254/610,height:l.r*1254/622)
-                .offset(x:l.r*5/610,y:-l.r*6/622)
-                .frame(width:2*l.r,height:2*l.r).clipShape(Circle()).position(x:l.w/2,y:l.cy)
-            if (!table.locked && table.match.player == 0) || (table.flight?.cpu == false && u < 0.48) {
-                Image(uiImage:Media.hand[handFrame]).resizable()
-                    .frame(width:390*p.scale,height:480*p.scale)
-                    .opacity(0.42*max(0,1-u*2.1)).position(x:p.x+148*p.scale,y:p.y+92*p.scale+u*l.r)
+        let a = table.flight?.hand(l,time) ?? grip
+        let view = Replay(table.landed,l,reduced ? 0 : age)
+        ZStack {
+            ZStack {
+                board.scaleEffect(x:cos(0.71*view.amount),y:1)
+                if table.lesson && !table.locked {
+                    Circle().stroke(.yellow,lineWidth:3).frame(width:24,height:24).shadow(radius:2).position(l.point(table.target))
+                }
+                if showHand { Arm(layout:l,grip:a,progress:follow,front:false) }
+                DartLayer(dart:dart,poses:poses(view),size:l.size,perspective:true)
+                    .frame(width:l.w,height:l.h).allowsHitTesting(false)
+                if showHand { Arm(layout:l,grip:a,progress:follow,front:true) }
+            }.frame(width:l.w,height:l.h).offset(x:view.x,y:view.y).scaleEffect(view.zoom)
+            if let last = table.landed.last, age < 0.61 {
+                Impact(hit:last,age:age,point:l.point(last.point),size:l.size)
             }
-            DartLayer(dart:dart,poses:poses,size:l.size)
-                .frame(width:l.w,height:l.h)
-            if let n = table.lastPoints, let target = table.landed.last {
-                let hit = l.point(target)
-                Text(String(n)).font(.system(size:42,weight:.black)).foregroundStyle(.yellow).shadow(radius:3)
-                    .position(x:min(l.w-32,max(32,hit.x)),y:min(l.h-100,max(70,hit.y-20)))
+            if view.amount > 0 {
+                let total = table.landed.reduce(0){$0+$1.hit.value}
+                Text(table.match.bust ? "Geçersiz tur" : "\(total) puan")
+                    .font(.title.bold()).foregroundColor(.yellow).frame(maxWidth:.infinity).padding(.vertical,7)
+                    .background(.black.opacity(0.7)).position(x:l.w/2,y:l.h*0.19).opacity(view.amount)
             }
         }.frame(width:l.w,height:l.h).clipped()
     }
 }
-
+private struct WristAxis {
+    var x = 0.0, velocity = 0.0, target = 0.0
+    func value(_ dt:Double,rate:Double) -> (Double,Double) {
+        let d = x-target, impulse = velocity+rate*d
+        let decay = exp(-rate*dt)
+        return (target+(d+impulse*dt)*decay,(velocity-rate*impulse*dt)*decay)
+    }
+    mutating func move(_ next:Double,dt:Double,rate:Double) {
+        let v = value(dt,rate:rate)
+        x = v.0;velocity = v.1;target = next
+    }
+}
 struct GameScreen:View {
     let mode:Int
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store:PlayerStore
     @StateObject private var table:Table
     @State private var stroke = Stroke()
-    @State private var hold = 0.0
-    init(mode:Int){self.mode = mode;_table = StateObject(wrappedValue:Table(mode))}
-    private func swipe(_ layout:ArenaLayout) -> some Gesture {
+    @State private var began:Date?
+    @State private var horizontal = WristAxis()
+    @State private var vertical = WristAxis()
+    @State private var lastMove:Date?
+    @State private var menu = false
+    @State private var reset = false
+    init(mode:Int,hard:Bool){
+        self.mode = mode
+        _table = StateObject(wrappedValue:Table(mode,hard:hard))
+    }
+    private func grip(_ l:ArenaLayout,_ now:Date) -> Grip {
+        let lift = began.map{smooth(now.timeIntervalSince($0)/0.182)} ?? 0
+        let dt = max(0,now.timeIntervalSince(lastMove ?? now))
+        return l.stance(lift,horizontal.value(dt,rate:35).0,vertical.value(dt,rate:31).0)
+    }
+    private func swipe(_ l:ArenaLayout) -> some Gesture {
         DragGesture(minimumDistance:0).onChanged { value in
             guard !table.locked else {return}
-            stroke.add(value.location,value.time.timeIntervalSinceReferenceDate,radius:layout.r)
-            hold = min(1,0.2+max(0,-Double(value.translation.height))/layout.r)
+            if began == nil {began = value.time}
+            stroke.add(value.location,value.time.timeIntervalSinceReferenceDate,radius:l.r)
+            let dt = max(0,value.time.timeIntervalSince(lastMove ?? value.time))
+            horizontal.move(tanh(Double(value.translation.width)*2/l.r),dt:dt,rate:35)
+            vertical.move(tanh(-Double(value.translation.height)/l.r),dt:dt,rate:31)
+            lastMove = value.time
         }.onEnded { value in
-            defer {stroke = Stroke();hold = 0}
-            guard !table.locked else {return}
-            stroke.add(value.location,value.time.timeIntervalSinceReferenceDate,radius:layout.r)
+            defer {stroke = Stroke();began = nil;lastMove = nil;horizontal = WristAxis();vertical = WristAxis()}
+            guard began != nil, !table.locked else {return}
+            stroke.add(value.location,value.time.timeIntervalSinceReferenceDate,radius:l.r)
             let d = store.player.active
-            if let point = stroke.aim(radius:layout.r,stability:Parts.effect(d,0),control:Parts.effect(d,1)) {
-                table.start(point,store:store,lift:hold)
-            }
+            guard let m = stroke.release(radius:l.r,origin:l.origin) else {return}
+            let profile = store.player.calibration ?? Adjustment()
+            let point = table.lesson ? m.point : m.tuned(profile,line:Parts.effect(d,0),power:Parts.effect(d,1))
+            let v = m.velocity(d.grams,Parts.effect(d,2))
+            table.start(point,store:store,speed:v,grip:grip(l,value.time),motion:m)
         }
     }
     private func score(_ i:Int) -> some View {
@@ -232,33 +528,107 @@ struct GameScreen:View {
         }.padding(9).frame(maxWidth:.infinity,alignment:.leading).background(.black.opacity(0.8))
             .overlay(RoundedRectangle(cornerRadius:12).stroke(table.match.player == i ? Color.orange : Color.gray,lineWidth:2))
     }
+    private var title:String {
+        if table.lesson {return "Kalibrasyon · \(min(30,table.rows.count+1))/30"}
+        if mode == 0 {return "Antrenman"}
+        return mode == -1 ? "Cricket" : String(mode)
+    }
+    private var hud:some View {
+        VStack(spacing:4) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Button {
+                    var p = store.player;p.soundOn = !(p.soundOn ?? true);store.save(p)
+                } label:{Image(systemName:store.player.soundOn == false ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width:44,height:44)}
+                Button {menu = true} label:{Image(systemName:"line.3.horizontal").frame(width:44,height:44)}
+            }
+            HStack {
+                Text(table.lesson ? "Hedef \(table.targetNumber)" : "Tur \(table.match.round)"+(mode == 0 ? " / 10" : ""))
+                Spacer()
+                ForEach(0..<3,id:\.self) {i in
+                    Text(i < table.landed.count ? (table.landed[i].hit.value == 0 ? "0" : table.landed[i].hit.label) : "–")
+                        .font(.subheadline.bold()).frame(width:42,height:32)
+                        .background(.black.opacity(0.6),in:RoundedRectangle(cornerRadius:10))
+                        .overlay(RoundedRectangle(cornerRadius:10).stroke(i == table.match.count ? amber : Color.gray))
+                }
+            }.allowsHitTesting(false)
+            Spacer()
+            if !table.lesson {
+                HStack {score(0);if mode != 0 {score(1)}}.allowsHitTesting(false)
+            }
+            Text(table.lesson && !table.locked ? "Sarı halkanın ortasına at" : table.message).font(.footnote).allowsHitTesting(false)
+        }.padding(.horizontal,14)
+    }
+    @ViewBuilder private var end:some View {
+        if table.pauseSeries {
+            VStack(spacing:18){
+                Text("İlk 15 atış tamamlandı").font(.title3.bold())
+                Text("Aynı hedeflere farklı sırada üçer ok at.")
+                Button("İkinci seriye başla"){table.pauseSeries = false;table.locked = false}.buttonStyle(.borderedProminent)
+            }.padding().background(.thickMaterial,in:RoundedRectangle(cornerRadius:20))
+        } else if let recommendation = table.result {
+            let rows = table.rows
+            let prior = store.player.calibration ?? Adjustment()
+            let before = prior.errors(rows), after = recommendation.errors(rows)
+            let hits = rows.filter{Board.score($0.target).number == Board.score($0.motion.point).number && Board.score($0.motion.point).value > 0}.count
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    Text("Kalibrasyon sonucu").font(.title.bold())
+                    Text("\(hits)/30 doğru dilim").font(.title2).foregroundColor(amber)
+                    Text("Tahmini ortalama sapma")
+                    Text("Standart · "+mm(Adjustment().errors(rows).reduce(0,+)/30))
+                    Text("Mevcut · "+mm(before.reduce(0,+)/30))
+                    Text("Öneri · "+mm(after.reduce(0,+)/30))
+                    Text(recommendation.summary)
+                    Text("Kabul edene kadar mevcut ayarın korunur.").font(.footnote)
+                    Button("Kabul et ve uygula"){
+                        var p = store.player
+                        p.previousCalibration = prior;p.calibration = recommendation
+                        store.save(p);dismiss()
+                    }.buttonStyle(.borderedProminent)
+                    Button("Vazgeç"){dismiss()}
+                    Button("Tümünü sıfırla",role:.destructive){reset = true}
+                    DisclosureGroup("30 atışın ayrıntıları") {
+                        ForEach(rows.indices,id:\.self){i in
+                            Text("\(i+1).  "+mm(before[i])+" → "+mm(after[i])).font(.footnote)
+                        }
+                    }
+                }.padding(24)
+            }.background(.thickMaterial,in:RoundedRectangle(cornerRadius:20)).padding()
+        } else if let winner = table.match.winner, !table.lesson {
+            VStack(spacing:20) {
+                Text(mode == 0 ? "\(table.match.score[0]) puan" : winner == 0 ? "Kazandın!" : "Bilgisayar kazandı").font(.title.bold())
+                Button(mode == 0 ? "Tekrar oyna" : "Rövanş"){table.rematch()}.buttonStyle(.borderedProminent)
+                Button("Ana menü"){dismiss()}
+            }.padding(30).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))
+        }
+    }
     var body:some View {
         GeometryReader { g in
             let l = ArenaLayout(size:g.size)
             ZStack {
-                RadialGradient(colors:[Color(red:0.35,green:0.18,blue:0.08),.black],center:.center,startRadius:0,endRadius:l.h*0.7).ignoresSafeArea()
-                TimelineView(.animation(minimumInterval:1.0/60,paused:table.flight == nil)) { tick in
-                    Playfield(table:table,layout:l,dart:store.player.active,hold:hold,time:tick.date)
+                Image(uiImage:Media.wood).resizable(resizingMode:.tile)
+                RadialGradient(stops:[
+                    .init(color:Color.orange.opacity(0.16),location:0),
+                    .init(color:Color.orange.opacity(0.08),location:0.48),
+                    .init(color:Color.black.opacity(0.94),location:1)
+                ],center:UnitPoint(x:0.5,y:l.cy/max(l.h,1)),startRadius:0,endRadius:l.r*2.15)
+                .background(Color.clear)
+                TimelineView(.animation(minimumInterval:1.0/60,paused:began == nil && !table.locked)) { tick in
+                    Playfield(table:table,layout:l,dart:store.player.active,grip:grip(l,tick.date),time:table.snapshot ?? tick.date,glass:store.player.glassOn != false)
                 }.contentShape(Rectangle()).gesture(swipe(l))
-                VStack {
-                    HStack {
-                        Button {dismiss()} label: {Image(systemName:"chevron.left").frame(width:44,height:44)}
-                        Text(mode == -1 ? "CRICKET" : String(mode)).bold()
-                        Spacer()
-                        Text("Tur \(table.match.round)  ·  \(table.match.count)/3").monospacedDigit()
-                    }
-                    Spacer()
-                    HStack { score(0);score(1) }.allowsHitTesting(false)
-                    Text(table.message).font(.footnote).allowsHitTesting(false)
-                }.padding(.horizontal,14)
-                if let winner = table.match.winner {
-                    VStack(spacing:20) {
-                        Text(winner == 0 ? "Kazandın!" : "Bilgisayar kazandı").font(.title.bold())
-                        Button("Rövanş"){table.rematch()}.buttonStyle(.borderedProminent)
-                        Button("Ana menü"){dismiss()}
-                    }.padding(30).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))
-                }
-            }
-        }.onDisappear{table.stop()}
+                hud
+                end
+            }.onAppear {table.preview(l)}
+        }.background(Color.black.ignoresSafeArea()).onDisappear{table.stop()}
+        .confirmationDialog("Oyun menüsü",isPresented:$menu,titleVisibility:.visible) {
+            Button("Ana menü",role:.destructive){dismiss()}
+            Button("Devam",role:.cancel){}
+        }
+        .alert("Tüm kalibrasyon silinsin mi?",isPresented:$reset) {
+            Button("Sıfırla",role:.destructive){store.clearTune();dismiss()}
+            Button("Vazgeç",role:.cancel){}
+        }
     }
 }

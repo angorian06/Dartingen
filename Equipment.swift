@@ -9,8 +9,75 @@ enum Media {
     }
     static let board = image("board-47.jpg")
     static let room = image("pub.jpg")
+    static let wood = UIGraphicsImageRenderer(size:CGSize(width:440,height:900)).image { renderer in
+        let context = renderer.cgContext
+        UIColor(red:0.275,green:0.149,blue:0.094,alpha:1).setFill()
+        context.fill(CGRect(x:0,y:0,width:440,height:900))
+        for i in 0..<5 {
+            let edge = CGFloat(i*88)
+            UIColor.black.withAlphaComponent(0.54).setFill()
+            context.fill(CGRect(x:edge,y:0,width:3,height:900))
+            UIColor.white.withAlphaComponent(0.08).setFill()
+            context.fill(CGRect(x:edge+3,y:0,width:2,height:900))
+            for _ in 0..<350 {
+                let x = edge+CGFloat.random(in:0...87), y = CGFloat.random(in:0...1055)
+                let ink:UIColor = Bool.random() ? .black : UIColor(red:0.96,green:0.71,blue:0.48,alpha:1)
+                context.setStrokeColor(ink.withAlphaComponent(0.11).cgColor)
+                context.setLineWidth(CGFloat.random(in:0.15...1.6))
+                context.move(to:CGPoint(x:x,y:y))
+                context.addCurve(to:CGPoint(x:x,y:y-155),control1:CGPoint(x:x+5,y:y-55),control2:CGPoint(x:x-5,y:y-90))
+                context.strokePath()
+            }
+        }
+    }
     static let brand = image("word.png")
-    static let hand = (0...26).map{image(String(format:"%02d.webp",$0))}
+    // Convert the original pose masks once. Keep the interior translucent
+    // while catching light along the finger and wrist silhouettes.
+    static func glass(_ image:UIImage) -> UIImage {
+        guard let source = image.cgImage else { return image }
+        let w = source.width, h = source.height
+        let color = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:color,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+              let data = ctx.data else { return image }
+        ctx.draw(source,in:CGRect(x:0,y:0,width:w,height:h))
+        let p = data.assumingMemoryBound(to:UInt8.self)
+        var l = [Float](repeating:0,count:w*h), m = l
+        for j in l.indices {
+            let i = j*4
+            m[j] = Float(p[i+3])/255
+            l[j] = Float(4*Int(p[i])+5*Int(p[i+1])+Int(p[i+2])) / Float(max(1,10*Int(p[i+3])))
+        }
+        for j in l.indices where m[j] > 0 {
+            let i = 4*j, v = l[j]
+            var shine:Float = 0
+            if j > 7*w && j < w*h-7*w && j%w >= 7 && j%w < w-7 {
+                let near = 4-m[j-2]-m[j+2]-m[j-2*w]-m[j+2*w]
+                let far = 4-m[j-7]-m[j+7]-m[j-7*w]-m[j+7*w]
+                let grad = abs(l[j-3]-l[j+3])+abs(l[j-3*w]-l[j+3*w])
+                shine = min(1,near*0.65+far*0.21+0.48*min(1,grad*1.7)+0.48*max(0,min(1,(v-0.66)*4)))
+            }
+            let alpha = m[j]*(0.19+0.13*v+0.60*shine)
+            p[i] = UInt8(clamping:Int(min(255,43+151*v+150*shine)*alpha))
+            p[i+1] = UInt8(clamping:Int(min(255,100+137*v+105*shine)*alpha))
+            p[i+2] = UInt8(clamping:Int(min(255,123+134*v+96*shine)*alpha))
+            p[i+3] = UInt8(clamping:Int(255*alpha))
+        }
+        guard let out = ctx.makeImage() else { return image }
+        return UIImage(cgImage:out)
+    }
+    private static let frames = NSCache<NSNumber,UIImage>()
+    static func hand(_ index:Int) -> UIImage {
+        let key = NSNumber(value:index)
+        if let cached = frames.object(forKey:key) { return cached }
+        let frame = glass(image(String(format:"%02d.webp",index)))
+        frames.setObject(frame,forKey:key)
+        return frame
+    }
+    static func warm() {
+        DispatchQueue.global(qos:.userInitiated).async {
+            for i in 0...26 { autoreleasepool { _ = hand(i) } }
+        }
+    }
 }
 struct Part: Decodable {
     let name:String
@@ -38,6 +105,8 @@ enum Parts {
     static func effect(_ d:Dart,_ index:Int) -> Double {
         selection(d).reduce(0.0){$0+$1.bonus[index]}/10
     }
+    static let outlines:[[[Double]]] = [[[94, 0], [113, 16], [132, 14], [139, 0]], [[95, 0], [116, 15], [134, 7], [139, 0]], [[95, 0], [107, 9], [136, 9], [139, 0]], [[94, 0], [112, 10], [124, 14], [132, 13], [137, 8], [139, 0]], [[94, 0], [110, 16], [134, 16], [130, 8], [139, 0]], [[94, 0], [135, 18], [130, 0]], [[95, 0], [109, 14], [121, 14], [137, 7], [137, 0]], [[96, 0], [117, 18], [139, 0]], [[94, 0], [119, 9], [139, 12], [134, 4], [138, 0]], [[94, 0], [112, 14], [122, 18], [131, 18], [137, 12], [136, 6], [139, 0]]]
+    static let triangles:[[Int32]] = [[0, 3, 2, 0, 2, 1], [0, 3, 2, 0, 2, 1], [0, 3, 2, 0, 2, 1], [0, 5, 4, 0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 2, 1], [0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 2, 1], [0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 6, 5, 0, 5, 4, 0, 4, 3, 0, 3, 2, 0, 2, 1]]
     static func model(_ d:Dart) -> SCNNode {
         let dart = SCNNode()
         let tint = colors[d.color]
@@ -59,33 +128,39 @@ enum Parts {
             node.position.y = Float((row[1]+row[0])/2)
             dart.addChildNode(node)
         }
-        let foil = Media.image("wing\(d.wing).png").withTintColor(tint,renderingMode:.alwaysOriginal)
         let original = Media.image("wing\(d.wing).png")
-        let texture = UIGraphicsImageRenderer(size:original.size).image { _ in
-            foil.draw(at:.zero)
-            original.draw(at:.zero,blendMode:.multiply,alpha:1)
+        let texture = UIGraphicsImageRenderer(size:original.size).image { renderer in
+            tint.setFill()
+            renderer.fill(CGRect(origin:.zero,size:original.size))
+            original.draw(at:.zero,blendMode:.multiply,alpha:0.82)
         }
         let material = SCNMaterial()
         material.diffuse.contents = texture
         material.isDoubleSided = true
         material.lightingModel = .phong
-        material.specular.contents = UIColor(white:0.35,alpha:1)
+        material.specular.contents = UIColor(white:0.36,alpha:1)
+        // Real outlines prevent the transparent corners of one vane from hiding another.
+        let shape = d.wing % 10
+        let outline = outlines[shape]
+        let vertices = outline.map { SCNVector3(-Float($0[1]),Float($0[0]),0) }
+        let uv = outline.map { CGPoint(x:($0[0]-92)/48,y:1-$0[1]/20) }
+        let normals = Array(repeating:SCNVector3(0,0,1),count:outline.count)
+        let element = SCNGeometryElement(indices:triangles[shape],primitiveType:.triangles)
+        let geo = SCNGeometry(sources:[SCNGeometrySource(vertices:vertices),
+            SCNGeometrySource(normals:normals),SCNGeometrySource(textureCoordinates:uv)],elements:[element])
+        geo.materials = [material]
+        let result = dart.flattenedClone()
         for i in 0..<4 {
             let root = SCNNode()
             root.eulerAngles.y = Float(i) * .pi/2
-            let fin = SCNNode(geometry:SCNPlane(width:48,height:20))
-            fin.geometry?.materials = [material]
-            fin.eulerAngles.z = .pi/2
-            fin.position = SCNVector3(-10,116,0)
-            root.addChildNode(fin);dart.addChildNode(root)
+            let fin = SCNNode(geometry:geo)
+            root.addChildNode(fin)
+            result.addChildNode(root)
         }
-        return dart.flattenedClone()
+        return result
     }
 }
 
-struct Placement {
-    var x:Double, y:Double, scale:Double, angle:Double, depth:Double, roll:Double
-}
 struct DartLayer:UIViewRepresentable {
     let dart:Dart
     let poses:[Placement]
@@ -120,9 +195,14 @@ struct DartLayer:UIViewRepresentable {
         return v
     }
     let size: CGSize
+    var perspective = false
     func updateUIView(_ view:SCNView,context:Context) {
         let cache = context.coordinator
+        let f = Double(size.height)/(2*tan(21*Double.pi/180))
+        view.pointOfView?.camera?.usesOrthographicProjection = !perspective
         view.pointOfView?.camera?.orthographicScale = Double(size.height)/2
+        view.pointOfView?.camera?.fieldOfView = 42
+        view.pointOfView?.position.z = perspective ? Float(f) : 3000
         if cache.dart != dart {
             cache.nodes.forEach{$0.removeFromParentNode()};cache.nodes = []
             cache.template = Parts.model(dart);cache.dart = dart
@@ -141,7 +221,11 @@ struct DartLayer:UIViewRepresentable {
             let z = simd_quatf(angle:Float(p.angle),axis:SIMD3<Float>(0,0,1))
             let x = simd_quatf(angle:Float(p.depth),axis:SIMD3<Float>(1,0,0))
             let y = simd_quatf(angle:Float(p.roll),axis:SIMD3<Float>(0,1,0))
-            node.simdOrientation = z*x*y
+            if perspective {
+                let pitch = simd_quatf(angle:Float(p.depth)+Float.pi/2,axis:SIMD3<Float>(1,0,0))
+                let yaw = simd_quatf(angle:-Float(p.angle),axis:SIMD3<Float>(0,1,0))
+                node.simdOrientation = yaw*pitch*y
+            } else { node.simdOrientation = z*x*y }
         }
         SCNTransaction.commit()
     }

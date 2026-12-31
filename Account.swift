@@ -9,6 +9,12 @@ struct Dart: Codable, Equatable, Identifiable {
     var tip = 0, body = 0, wing = 0, color = 0, metal = 0, grams = 23
 }
 struct Player: Codable, Equatable {
+    var calibration:Adjustment?
+    var previousCalibration:Adjustment?
+    var soundOn:Bool?
+    var hapticOn:Bool?
+    var glassOn:Bool?
+    var impacts:[CGPoint]?
     var name = "Sen"
     var throwsMade = 0, hits = 0, bulls = 0, wins = 0, losses = 0
     var darts = [Dart()]
