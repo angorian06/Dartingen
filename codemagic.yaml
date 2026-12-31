@@ -1,0 +1,39 @@
+workflows:
+  ios-check:
+    name: ios-check
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Test rules, build and launch on iPhone Simulator
+        script: bash ci/check.sh
+    artifacts:
+      - build/*.png
+      - build/*.log
+  ios-testflight:
+    name: ios-testflight
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: OcheApple
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ochedarts.game3d
+    scripts:
+      - name: Validate game
+        script: bash ci/test.sh
+      - name: Configure signing and build
+        script: |
+          set -eu
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $PROJECT_BUILD_NUMBER" Info.plist
+          xcode-project use-profiles
+          xcode-project build-ipa --project "$CM_BUILD_DIR/OcheDarts.xcodeproj" --scheme OcheDarts
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
