@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 struct Hit: Equatable, Codable {
     var number: Int
@@ -28,7 +29,7 @@ enum Board {
         return Hit(number:n,multiplier:m)
     }
     static func target(_ n:Int, radius:Double) -> CGPoint {
-        guard let index = order.firstIndex(of:n) else { return .zero }
+        guard let index = order.firstIndex(of:n) else { return CGPoint(x: 0, y: 0) }
         let a = Double(index)*Double.pi/10
         return CGPoint(x:sin(a)*radius,y:cos(a)*radius)
     }

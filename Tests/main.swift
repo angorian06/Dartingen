@@ -1,11 +1,14 @@
 import Foundation
+import CoreGraphics
 func hit(_ n:Int,_ m:Int) -> Hit { Hit(number:n,multiplier:m) }
 for n in 1...20 {
     for (r,m) in [(130.0,1),(173.0,2),(105.0,3)] {
         precondition(Board.score(Board.target(n,radius:r)) == hit(n,m),"Ring \(m), sector \(n)")
     }
 }
-precondition(Board.score(.zero).value == 50)
+let center = Board.target(25, radius: 130)
+precondition(center.x == 0 && center.y == 0)
+precondition(Board.score(center).value == 50)
 precondition(Board.score(CGPoint(x:15,y:0)).value == 25)
 precondition(Board.score(CGPoint(x:200,y:0)).value == 0)
 func visit(_ hits:[Hit],_ match:inout Match) {
