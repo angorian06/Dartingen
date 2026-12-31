@@ -149,7 +149,7 @@ struct Home:View {
             .onAppear {
                 Media.warm()
                 #if DEBUG
-                if CommandLine.arguments.contains(where:{ ["-previewMatch","-previewRelease","-previewFlight","-previewImpact"].contains($0) }){play(301)}
+                if CommandLine.arguments.contains(where:{ ["-previewMatch","-previewRelease","-previewFlight","-previewImpact","-previewLanded"].contains($0) }){play(301)}
                 #endif
             }
             .sheet(item:$panel,onDismiss:{if pending {pending = false;playing = true}}){sheet($0)}
@@ -244,14 +244,17 @@ struct Landed {
     func preview(_ l:ArenaLayout) {
         #if DEBUG
         let args = CommandLine.arguments
-        guard args.contains("-previewRelease") || args.contains("-previewFlight") || args.contains("-previewImpact") else {return}
+        let settled = args.contains("-previewLanded")
+        guard settled || args.contains("-previewRelease") || args.contains("-previewFlight") || args.contains("-previewImpact") else {return}
         let shot = Launch(target:Board.target(20,radius:105),start:Date(),speed:10000,initial:l.stance(1,-0.3,0.75))
         locked = true
-        if args.contains("-previewImpact") {
-            snapshot = shot.start.addingTimeInterval(0.13)
+        if settled || args.contains("-previewImpact") {
+            snapshot = shot.start.addingTimeInterval(settled ? 0.8 : 0.13)
+            message = "T20 · 60 puan"
             landed = [Landed(shot:shot,date:shot.start)]
             match.apply(Board.score(shot.target))
         } else {
+            message = "Atış…"
             let dt = args.contains("-previewRelease") ? shot.flick*0.72 : shot.flick+2*shot.duration*0.22
             snapshot = shot.start.addingTimeInterval(dt)
             flight = shot
@@ -342,16 +345,17 @@ struct Arm:View {
         let swing = sin((2-progress)*progress*Double.pi)
         let id = min(26,Int((12*(a.bend+(1-a.bend)*unit(phase*4))+phase*14).rounded()))
         let k = min(l.w/259,l.h/424,max(a.k*1.02,(l.h-a.y)/245))
-        let retreat = smooth((progress-0.30)/0.70)
+        let retreat = smooth((progress-0.08)/0.92)
         let wrist = 0.37-0.12*a.bend-0.26*a.flick-0.22*swing
-        let x = a.x+l.r*(-0.145*swing+0.55*retreat)
-        let y = a.y+l.r*(2.9*retreat-0.235*swing)
+        let x = a.x+l.r*(-0.05*swing+0.75*retreat)
+        let y = a.y+l.r*(2.6*retreat-0.08*swing)
         if !front || phase <= 0.16 {
             Image(uiImage:Media.hand(id)).resizable()
                 .frame(width:390*k,height:480*k)
                 .clipShape(ThumbMask(front:front,full:phase > 0.16),style:FillStyle(eoFill:true))
                 .rotationEffect(.radians(wrist),anchor:UnitPoint(x:94.0/390,y:135.0/480))
                 .position(x:x+101*k,y:y+105*k)
+                .opacity(1-smooth((progress-0.05)/0.40))
         }
     }
 }
@@ -359,8 +363,9 @@ struct Impact:View {
     let hit:Landed, age:Double, point:CGPoint, size:CGSize
     var body:some View {
         let t = unit(age/0.38)
-        let px = min(size.width-36,max(36,point.x))
-        let py = min(size.height-90,max(90,point.y))
+        let px = min(size.width-45,max(45,point.x))
+        let lift = CGFloat(48+12*t)
+        let py = point.y-lift >= 110 ? point.y-lift : point.y+lift
         ZStack {
             if hit.point.x*hit.point.x+hit.point.y*hit.point.y < 50625 {
                 Canvas {ctx,_ in
@@ -374,10 +379,10 @@ struct Impact:View {
                     }
                 }
             }
-            Text(String(hit.hit.value)).font(.system(size:49,weight:.black))
+            Text(String(hit.hit.value)).font(.system(size:36,weight:.black))
                 .foregroundColor(.yellow).shadow(color:.black,radius:2,y:3)
-                .scaleEffect(1+0.21*sin(Double.pi*unit(age/0.15)))
-                .position(x:px,y:py-12-24*t).opacity(unit((0.61-age)/0.17))
+                .scaleEffect(1+0.12*sin(Double.pi*unit(age/0.15)))
+                .position(x:px,y:py).opacity(unit((0.61-age)/0.17))
         }
     }
 }

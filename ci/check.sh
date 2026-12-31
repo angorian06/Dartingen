@@ -78,7 +78,7 @@ let valid = args[2] == "Home" ? orange > 300 : (board && orange < 300)
 exit(dark > 5500 && valid ? 0 : 1)
 SWIFT
 xcrun --sdk macosx swiftc -sdk "$(xcrun --sdk macosx --show-sdk-path)" build/verify.swift -o build/verify
-for screen in Home Match Release Flight Impact; do
+for screen in Home Match Release Flight Impact Landed; do
   pid=$(xcrun simctl launch --terminate-running-process "$id" "$bundle" "-preview${screen}" | awk '{print $NF}')
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || exit 1
   path="build/$screen.png"
