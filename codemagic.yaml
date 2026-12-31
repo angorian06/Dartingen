@@ -14,7 +14,7 @@ workflows:
     name: ios-testflight
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: OcheApple
+      app_store_connect: codemagic
     environment:
       xcode: latest
       ios_signing:
