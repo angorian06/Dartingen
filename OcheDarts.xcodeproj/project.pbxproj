@@ -354,7 +354,7 @@
 				<key>MARKETING_VERSION</key>
 				<string>1.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
-				<string>com.ochedarts.game3d</string>
+				<string>com.dartingen.game</string>
 				<key>PRODUCT_NAME</key>
 				<string>$(TARGET_NAME)</string>
 				<key>SUPPORTED_PLATFORMS</key>
@@ -392,7 +392,7 @@
 				<key>MARKETING_VERSION</key>
 				<string>1.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
-				<string>com.ochedarts.game3d</string>
+				<string>com.dartingen.game</string>
 				<key>PRODUCT_NAME</key>
 				<string>$(TARGET_NAME)</string>
 				<key>SUPPORTED_PLATFORMS</key>

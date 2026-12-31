@@ -8,7 +8,7 @@
 	</array>
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
-		<string>iCloud.com.ochedarts.game3d</string>
+		<string>iCloud.com.dartingen.game</string>
 	</array>
 	<key>com.apple.developer.icloud-services</key>
 	<array>

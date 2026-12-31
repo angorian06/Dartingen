@@ -19,7 +19,7 @@ workflows:
       xcode: latest
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.ochedarts.game3d
+        bundle_identifier: com.dartingen.game
     scripts:
       - name: Validate game
         script: bash ci/test.sh
