@@ -11,13 +11,42 @@ assert files == {'Media','Assets.xcassets','PrivacyInfo.xcprivacy'} | {p.name fo
 assert all(Path(f).exists() for f in files)
 assert all('WKWebView' not in p.read_text() for p in Path('.').glob('*.swift'))
 media = Path('Media')
-parts = json.loads((media/'parts.json').read_text())
-assert {k:len(v) for k,v in parts.items()} == dict(tip=20,body=30,wing=100)
-for group in parts.values():
-    for item in group:
-        assert len(item['bonus'])==3 and 1<=item['level']<=20
-        for row in item['segments']:
-            assert len(row)==5 and row[4] in range(4) and row[1]>row[0]
-for f in ['pub.jpg','word.png','sisal.webp','pinch.png']+[f'wing{i}.png' for i in range(100)]+[f'{i:02}.webp' for i in range(27)]:
+from itertools import product
+import struct,os
+catalog = json.loads((media/'assembly.json').read_text())
+assert catalog['pxPerUnit']==8
+parts={p['id']:p for p in catalog['parts']}
+groups=[[parts[f'{k}{i:02}'] for i in range(1,n+1)] for k,n in zip('PBSF',[10,20,20,20])]
+assert len(parts)==len(catalog['parts'])==70
+for p in parts.values():
+    assert p['file']==p['id']+'.png'
+    raw=(media/p['file']).read_bytes()
+    assert raw[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',raw[16:24])==(p['width'],p['height'])
+    assert p['in']==[p['width']//2,0] and p['out'][0]==p['in'][0]
+    assert 0<p['out'][1]<=p['height'] and len(p['radius'])==p['height']
+    assert max(p['radius'])<=p['width']/2 and 1<=p['level']<=20 and len(p['bonus'])==3
+    assert p['layer']==dict(P=0,B=3,S=2,F=1)[p['id'][0]]
+count=0
+for kit in product(*groups):
+    end=0
+    extent=0
+    for p in kit:
+        top=end-p['in'][1]
+        assert top<=extent
+        extent=max(extent,top+p['height'])
+        end=top+p['out'][1]
+    assert extent==end
+    count+=1
+assert count==80000
+for f in ['pub.jpg','word.png','sisal.webp','pinch.png']+[f'{i:02}.webp' for i in range(27)]:
     assert (media/f).stat().st_size>0,f
-print('OK: plist, scheme, native sources, 150 parts, 131 images')
+# GitHub browser uploads leave obsolete assets in the repo. Keep these
+# out of the disposable Codemagic build's copied resource folder.
+if os.getenv('CM_BUILD_DIR') and Path(os.environ['CM_BUILD_DIR']).resolve()==Path.cwd():
+    for filename in ['parts.json']+[f'wing{i}.png' for i in range(100)]:
+        old=media/filename
+        if old.is_file():
+            archive=Path('build/obsolete-dart-assets')
+            archive.mkdir(exist_ok=True,parents=True)
+            old.replace(archive/filename)
+print('OK: native project, 70 parts, 80000 assemblies')

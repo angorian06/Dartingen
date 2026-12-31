@@ -6,7 +6,13 @@ import CryptoKit
 struct Dart: Codable, Equatable, Identifiable {
     var id = UUID()
     var name = "Dartingen 01"
-    var tip = 0, body = 0, wing = 0, color = 0, metal = 0, grams = 23
+    var kit:[Int]? = [0,0,0,0]
+    var grams = 23
+    var indices:[Int] {kit ?? [0,0,0,0]}
+    var valid:Bool {
+        guard let kit, kit.count == 4 else {return false}
+        return (0..<10).contains(kit[0]) && kit.dropFirst().allSatisfy{(0..<20).contains($0)} && (16...32).contains(grams)
+    }
 }
 struct Player: Codable, Equatable {
     var calibration:Adjustment?
@@ -24,13 +30,9 @@ struct Player: Codable, Equatable {
     var active: Dart { darts[selected] }
     var summary: String { "\(name) · \(xp) XP · \(darts.count) dart" }
     var valid: Bool {
-        darts.indices.contains(selected) && darts.allSatisfy {
-            (0..<20).contains($0.tip) && (0..<30).contains($0.body) && (0..<100).contains($0.wing) &&
-            (0..<6).contains($0.metal) && (0..<12).contains($0.color) && (16...32).contains($0.grams)
-        }
+        darts.indices.contains(selected) && darts.allSatisfy{$0.valid}
     }
 }
-
 @MainActor final class PlayerStore: ObservableObject {
     @Published private(set) var player = Player()
     @Published var note = ""
@@ -44,13 +46,27 @@ struct Player: Codable, Equatable {
     private var undo:URL { file.appendingPathExtension("previous") }
     init() {
         if FileManager.default.fileExists(atPath:file.path) {
-            do { player = try decode(Data(contentsOf:file)) }
+            do {
+                let data = try Data(contentsOf:file)
+                let original = try JSONDecoder().decode(Player.self,from:data)
+                player = try migrated(original)
+                if player != original {save(player)}
+            }
             catch { note = "Cihaz kaydı okunamadı." }
         }
         hasUndo = FileManager.default.fileExists(atPath:undo.path)
     }
     private func decode(_ data:Data) throws -> Player {
-        let p = try JSONDecoder().decode(Player.self,from:data)
+        try migrated(JSONDecoder().decode(Player.self,from:data))
+    }
+    private func migrated(_ source:Player) throws -> Player {
+        var p = source
+        if p.darts.contains(where:{$0.kit == nil}) {
+            let activeID = p.darts.indices.contains(p.selected) ? p.active.id : nil
+            p.darts.removeAll{$0.kit == nil}
+            if p.darts.isEmpty {p.darts = [Dart()]}
+            p.selected = p.darts.firstIndex(where:{$0.id == activeID}) ?? 0
+        }
         guard p.valid else { throw CocoaError(.fileReadCorruptFile) }
         return p
     }

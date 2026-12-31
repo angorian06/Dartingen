@@ -244,8 +244,8 @@ func unit(_ x:Double) -> Double {min(1,max(0,x))}
 func smooth(_ x:Double) -> Double {let u = unit(x);return u*u*(3-2*u)}
 struct Grip {
     var x:Double,y:Double,k:Double,yaw:Double,pitch:Double,bend:Double,flick = 0.0
-    func pose(_ l:ArenaLayout) -> Placement {
-        let z = 51*k, factor = 1-z*cos(pitch)*cos(yaw)/l.f
+    func pose(_ l:ArenaLayout,hold:Double = 51) -> Placement {
+        let z = hold*k, factor = 1-z*cos(pitch)*cos(yaw)/l.f
         let px = l.w/2+(x-l.w/2)*factor+z*cos(pitch)*sin(yaw)
         let py = l.h/2+(y-l.h/2)*factor-z*sin(pitch)
         return Placement(x:px,y:py,scale:k,angle:yaw,depth:pitch,roll:0.42)
@@ -295,9 +295,9 @@ struct Launch {
         a.flick = b
         return a
     }
-    func pose(_ l:ArenaLayout,_ time:Date) -> Placement {
+    func pose(_ l:ArenaLayout,_ time:Date,hold:Double = 51) -> Placement {
         let u = unit(elapsed(time)/(2*duration))
-        var a = hand(l,time).pose(l)
+        var a = hand(l,time).pose(l,hold:hold)
         let ratio = max(1,a.scale/(l.r/290))
         let denom = 1+(ratio-1)*u
         let projected = u*ratio/denom

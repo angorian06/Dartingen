@@ -94,88 +94,157 @@ enum Media {
         }
     }
 }
-struct Part: Decodable {
-    let name:String
-    let level:Int
-    let bonus:[Double]
-    let segments:[[Double]]
-}
-enum Parts {
-    static let catalog:[String:[Part]] = {
-        guard let url = Bundle.main.url(forResource:"parts",withExtension:"json",subdirectory:"Media"),
-              let data = try? Data(contentsOf:url),
-              let items = try? JSONDecoder().decode([String:[Part]].self,from:data) else {return [:]}
-        return items
-    }()
-    static let colors:[UIColor] = [.systemOrange,.systemBlue,.systemGreen,.systemRed,.systemYellow,.systemPurple,.systemPink,.white,.cyan,.blue,.brown,.darkGray]
-    static let metals = ["Çelik","Pirinç","Tungsten","Titanyum","Bakır","Siyah krom"]
-    static let metalColors:[UIColor] = [.lightGray,UIColor(red:0.93,green:0.72,blue:0.31,alpha:1),.gray,.white,UIColor(red:0.84,green:0.45,blue:0.28,alpha:1),.darkGray]
-    static func list(_ key:String) -> [Part] { catalog[key] ?? [] }
-    static func selection(_ d:Dart) -> [Part] {
-        [("tip",d.tip),("body",d.body),("wing",d.wing)].compactMap { (key,index) in
-            let a = list(key)
-            return a.indices.contains(index) ? a[index] : nil
-        }
+
+struct AssemblyItem:Decodable,Identifiable {
+    let id:String, file:String
+    let width:Int, height:Int, layer:Int, level:Int
+    let inlet:[Int], out:[Int], radius:[Double], bonus:[Double]
+    enum CodingKeys:String,CodingKey {
+        case id, file, width, height, layer, level, out, radius, bonus
+        case inlet = "in"
     }
-    static func effect(_ d:Dart,_ index:Int) -> Double {
-        selection(d).reduce(0.0){$0+$1.bonus[index]}/10
-    }
-    static let outlines:[[[Double]]] = [[[94, 0], [113, 16], [132, 14], [139, 0]], [[95, 0], [116, 15], [134, 7], [139, 0]], [[95, 0], [107, 9], [136, 9], [139, 0]], [[94, 0], [112, 10], [124, 14], [132, 13], [137, 8], [139, 0]], [[94, 0], [110, 16], [134, 16], [130, 8], [139, 0]], [[94, 0], [135, 18], [130, 0]], [[95, 0], [109, 14], [121, 14], [137, 7], [137, 0]], [[96, 0], [117, 18], [139, 0]], [[94, 0], [119, 9], [139, 12], [134, 4], [138, 0]], [[94, 0], [112, 14], [122, 18], [131, 18], [137, 12], [136, 6], [139, 0]]]
-    static let triangles:[[Int32]] = [[0, 3, 2, 0, 2, 1], [0, 3, 2, 0, 2, 1], [0, 3, 2, 0, 2, 1], [0, 5, 4, 0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 2, 1], [0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 2, 1], [0, 4, 3, 0, 3, 2, 0, 2, 1], [0, 6, 5, 0, 5, 4, 0, 4, 3, 0, 3, 2, 0, 2, 1]]
-    static func model(_ d:Dart) -> SCNNode {
-        let dart = SCNNode()
-        let tint = colors[d.color]
-        let shades:[UIColor] = [.lightGray,metalColors[d.metal],UIColor(white:0.12,alpha:1),tint]
-        let materials = shades.map { color -> SCNMaterial in
-            let m = SCNMaterial()
-            m.lightingModel = .phong
-            m.diffuse.contents = color
-            m.specular.contents = UIColor.white
-            m.shininess = 0.72
-            return m
-        }
-        for row in selection(d).flatMap({$0.segments}) {
-            let thickness = row[0] >= 36 && row[0] < 83 ? 1+Double(d.grams-23)*0.012 : 1
-            let tube = SCNCone(topRadius:CGFloat(row[3]*thickness),bottomRadius:CGFloat(row[2]*thickness),height:CGFloat(row[1]-row[0]))
-            tube.radialSegmentCount = 24
-            tube.materials = [materials[Int(row[4])]]
-            let node = SCNNode(geometry:tube)
-            node.position.y = Float((row[1]+row[0])/2)
-            dart.addChildNode(node)
-        }
-        let original = Media.image("wing\(d.wing).png")
-        let texture = UIGraphicsImageRenderer(size:original.size).image { renderer in
-            tint.setFill()
-            renderer.fill(CGRect(origin:.zero,size:original.size))
-            original.draw(at:.zero,blendMode:.multiply,alpha:0.82)
-        }
-        let material = SCNMaterial()
-        material.diffuse.contents = texture
-        material.isDoubleSided = true
-        material.lightingModel = .phong
-        material.specular.contents = UIColor(white:0.36,alpha:1)
-        // Real outlines prevent the transparent corners of one vane from hiding another.
-        let shape = d.wing % 10
-        let outline = outlines[shape]
-        let vertices = outline.map { SCNVector3(-Float($0[1]),Float($0[0]),0) }
-        let uv = outline.map { CGPoint(x:($0[0]-92)/48,y:1-$0[1]/20) }
-        let normals = Array(repeating:SCNVector3(0,0,1),count:outline.count)
-        let element = SCNGeometryElement(indices:triangles[shape],primitiveType:.triangles)
-        let geo = SCNGeometry(sources:[SCNGeometrySource(vertices:vertices),
-            SCNGeometrySource(normals:normals),SCNGeometrySource(textureCoordinates:uv)],elements:[element])
-        geo.materials = [material]
-        let result = dart.flattenedClone()
-        for i in 0..<4 {
-            let root = SCNNode()
-            root.eulerAngles.y = Float(i) * .pi/2
-            let fin = SCNNode(geometry:geo)
-            root.addChildNode(fin)
-            result.addChildNode(root)
-        }
-        return result
-    }
+    var length:Int {out[1]-self.inlet[1]}
+    var image:UIImage {Assembly.texture(file)}
 }
 
+enum Assembly {
+    struct Catalog:Decodable {
+        let pxPerUnit:Int
+        let parts:[AssemblyItem]
+    }
+    static let catalog:Catalog = {
+        guard let url = Bundle.main.url(forResource:"assembly",withExtension:"json",subdirectory:"Media"),
+              let data = try? Data(contentsOf:url),
+              let decoded = try? JSONDecoder().decode(Catalog.self,from:data) else {return Catalog(pxPerUnit:8,parts:[])}
+        return decoded
+    }()
+    static let labels = ["Uç","Gövde","Şaft","Kanat"]
+    static let groups = ["P","B","S","F"].map { key in
+        catalog.parts.filter{$0.id.hasPrefix(key)}.sorted{$0.id < $1.id}
+    }
+    static let images = NSCache<NSString,UIImage>()
+    static func texture(_ file:String) -> UIImage {
+        if let image = images.object(forKey:file as NSString){return image}
+        let image = Media.image(file)
+        images.setObject(image,forKey:file as NSString)
+        return image
+    }
+    static func parts(_ kit:[Int]) -> [AssemblyItem] {
+        guard kit.count == 4 else {return []}
+        return kit.indices.compactMap { i in
+            let group = groups[i]
+            return group.indices.contains(kit[i]) ? group[kit[i]] : nil
+        }
+    }
+    static func effect(_ dart:Dart,_ i:Int) -> Double {
+        parts(dart.indices).reduce(0.0){$0+$1.bonus[i]}
+    }
+    static func grip(_ dart:Dart) -> Double {
+        guard let kit = dart.kit else {return 51}
+        let list = parts(kit)
+        guard list.count == 4 else {return 51}
+        return (Double(list[0].length)+Double(list[1].length)*0.46)/Double(catalog.pxPerUnit)
+    }
+    static func side(_ items:[AssemblyItem]) -> UIImage {
+        var end = 0
+        var layers:[(AssemblyItem,Int)] = []
+        for p in items {
+            let top = end-p.inlet[1]
+            layers.append((p,top))
+            end = top+p.out[1]
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width:max(1,end),height:288)
+        return UIGraphicsImageRenderer(size:size,format:format).image { renderer in
+            let c = renderer.cgContext
+            c.translateBy(x:0,y:144)
+            c.rotate(by:-CGFloat.pi/2)
+            for (p,top) in layers.sorted(by:{$0.0.layer < $1.0.layer}) {
+                p.image.draw(at:CGPoint(x:-p.inlet[0],y:top))
+            }
+        }
+    }
+    // The front and rear half-turns share the supplied side texture.
+    static func mesh(_ p:AssemblyItem) -> SCNGeometry {
+        let fin = p.id.hasPrefix("F")
+        let steps = fin ? 2 : 24
+        let unit = Double(catalog.pxPerUnit)
+        var vertices:[SCNVector3] = [], normals:[SCNVector3] = []
+        var uv:[CGPoint] = [], indices:[Int32] = []
+        var rows = Array(stride(from:0,to:p.height,by:fin ? 2 : 4))
+        rows.append(p.height)
+        for (j,row) in rows.enumerated() {
+            let r = max(0.24,p.radius[min(row,p.height-1)])
+            for i in 0...steps {
+                let theta = Double(i)*2*Double.pi/Double(steps)
+                let x = fin ? Double(i-1) : cos(theta)
+                let z = fin ? 0.0 : sin(theta)
+                vertices.append(SCNVector3(Float(x*r/unit),Float(Double(row)/unit),Float(z*r/unit)))
+                normals.append(fin ? SCNVector3(0,0,1) : SCNVector3(Float(x),0,Float(z)))
+                let u = (Double(p.inlet[0])+x*max(0,r-1))/Double(p.width)
+                let v = min(1-0.5/Double(p.height),(Double(row)+0.5)/Double(p.height))
+                uv.append(CGPoint(x:u,y:v))
+                if i > 0 && j > 0 {
+                    let d = Int32(vertices.count-1), b = d-Int32(steps+1)
+                    if fin {indices += [b-1,b,d,d,d-1,b-1]}
+                    else {indices += [b-1,d-1,d,d,b,b-1]}
+                }
+            }
+        }
+        // Give the outside creases physical thickness, including when viewed end-on.
+        if fin {
+            for side in [-1.0,1.0] {
+                for (j,row) in rows.enumerated() {
+                    let r = max(0.24,p.radius[min(row,p.height-1)])
+                    let x = Float(side*r/unit)
+                    let y = Float(Double(row)/unit)
+                    let u = (Double(p.inlet[0])+side*max(0,r-4))/Double(p.width)
+                    let v = min(0.998,(Double(row)+0.5)/Double(p.height))
+                    for z in [Float(-0.28),Float(0.28)] {
+                        vertices.append(SCNVector3(x,y,z))
+                        normals.append(SCNVector3(Float(side),0,0))
+                        uv.append(CGPoint(x:u,y:v))
+                    }
+                    if j > 0 {
+                        let d = Int32(vertices.count-1)
+                        indices += [d-3,d-2,d,d,d-1,d-3]
+                    }
+                }
+            }
+        }
+        let element = SCNGeometryElement(indices:indices,primitiveType:.triangles)
+        let geometry = SCNGeometry(sources:[SCNGeometrySource(vertices:vertices),
+            SCNGeometrySource(normals:normals),SCNGeometrySource(textureCoordinates:uv)],elements:[element])
+        let mat = SCNMaterial()
+        mat.isDoubleSided = true
+        mat.diffuse.contents = p.image
+        mat.diffuse.mipFilter = .linear
+        mat.diffuse.minificationFilter = .linear
+        mat.lightingModel = .constant
+        mat.writesToDepthBuffer = true
+        geometry.materials = [mat]
+        return geometry
+    }
+    static func model(_ list:[AssemblyItem]) -> SCNNode {
+        let root = SCNNode()
+        var end = 0
+        for p in list {
+            let top = end-p.inlet[1]
+            let geo = mesh(p)
+            let fin = p.id.hasPrefix("F")
+            for i in 0..<(fin ? 2 : 1) {
+                let node = SCNNode(geometry:geo)
+                node.position.y = Float(top)/Float(catalog.pxPerUnit)
+                node.eulerAngles.y = Float(i)*Float.pi/2
+                node.renderingOrder = fin ? 2+i : 0
+                root.addChildNode(node)
+            }
+            end = top+p.out[1]
+        }
+        return root
+    }
+}
 struct DartLayer:UIViewRepresentable {
     let dart:Dart
     let poses:[Placement]
@@ -220,7 +289,7 @@ struct DartLayer:UIViewRepresentable {
         view.pointOfView?.position.z = perspective ? Float(f) : 3000
         if cache.dart != dart {
             cache.nodes.forEach{$0.removeFromParentNode()};cache.nodes = []
-            cache.template = Parts.model(dart);cache.dart = dart
+            cache.template = Assembly.model(Assembly.parts(dart.indices));cache.dart = dart
         }
         while cache.nodes.count < poses.count {
             let node = cache.template.clone()
@@ -249,60 +318,109 @@ struct DartLayer:UIViewRepresentable {
 struct Workshop:View {
     @EnvironmentObject var store:PlayerStore
     @State private var draft = Dart()
-    @State private var roll = 0.38
-    private func picker(_ title:String,_ key:String,_ index:Binding<Int>) -> some View {
-        let items = Parts.list(key)
-        return Picker(title,selection:index) {
-            ForEach(items.indices,id:\.self) { i in
-                Text(items[i].name + (items[i].level > store.player.level ? " · Sv. \(items[i].level)" : "")).tag(i)
+    @State private var group = 0
+    @State private var rotate = false
+    @State private var roll = 0.42
+    private var items:[AssemblyItem] {Assembly.parts(draft.indices)}
+    private var required:Int {items.map(\.level).max() ?? 1}
+    private var unlocked:Bool {items.count == 4 && required <= store.player.level}
+    private var preview:some View {
+        VStack(spacing:6) {
+            if rotate {
+                GeometryReader { g in
+                    let length = Double(items.reduce(0){$0+$1.length})/8
+                    let scale = Double(g.size.width)*0.9/max(1,length)
+                    let p = Placement(x:g.size.width*0.05,y:g.size.height/2,scale:scale,angle:-Double.pi/2,depth:0.12,roll:roll)
+                    DartLayer(dart:draft,poses:[p],size:g.size)
+                }.frame(height:96)
+                Slider(value:$roll,in:0...6.283).padding(.horizontal)
+            } else {
+                Image(uiImage:Assembly.side(items)).resizable().scaledToFit()
+                    .frame(maxWidth:.infinity).frame(height:96).padding(.horizontal,16)
             }
+            HStack {
+                Text(items.map(\.id).joined(separator:" · ")).font(.subheadline.monospacedDigit())
+                Spacer()
+                Button(rotate ? "Yan görünüş" : "3D döndür"){rotate.toggle()}.font(.footnote.bold())
+            }.padding(.horizontal)
+        }.padding(.vertical,8).background(Color(white:0.14))
+    }
+    private func tile(_ index:Int) -> some View {
+        let p = Assembly.groups[group][index]
+        let selected = draft.indices[group] == index
+        return Button {
+            var ids = draft.indices
+            ids[group] = index
+            draft.kit = ids
+        } label:{
+            VStack(spacing:5) {
+                Image(uiImage:p.image).resizable().scaledToFit().frame(width:58,height:85)
+                Text(p.id).font(.caption.bold())
+                if p.level > store.player.level {
+                    Label("Sv. \(p.level)",systemImage:"lock.fill").font(.caption2)
+                } else {
+                    Text(selected ? "Seçili" : "Açık").font(.caption2)
+                }
+            }.frame(width:80,height:148)
+                .foregroundColor(selected ? Color.orange : Color.white)
+                .background(Color(white:0.2),in:RoundedRectangle(cornerRadius:12))
+                .overlay(RoundedRectangle(cornerRadius:12).stroke(selected ? Color.orange : Color.clear,lineWidth:2))
+        }.buttonStyle(.plain)
+    }
+    private var editor:some View {
+        VStack(alignment:.leading,spacing:12) {
+            Picker("Parça",selection:$group) {
+                ForEach(0..<4,id:\.self){i in Text(Assembly.labels[i]).tag(i)}
+            }.pickerStyle(.segmented)
+            ScrollView(.horizontal,showsIndicators:false) {
+                HStack {ForEach(Assembly.groups[group].indices,id:\.self){i in tile(i)}}.padding(2)
+            }.id(group)
+            Text("Yön  +\(effect(0))%    Güç  +\(effect(1))%    Hız  +\(effect(2))%")
+                .font(.caption.monospacedDigit()).foregroundColor(.orange)
+            Stepper("Ağırlık · \(draft.grams) g",value:$draft.grams,in:16...32)
+            TextField("Dart adı",text:$draft.name).textFieldStyle(.roundedBorder)
+            Button {
+                var p = store.player
+                draft.id = UUID()
+                draft.name = String(draft.name.prefix(28))
+                p.darts.append(draft)
+                p.selected = p.darts.count-1
+                store.save(p)
+            } label:{
+                Text(unlocked ? "Yeni dartı kaydet ve kullan" : "Seviye \(required) gerekli")
+                    .frame(maxWidth:.infinity,minHeight:34)
+            }.buttonStyle(.borderedProminent).disabled(!unlocked || draft.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
         }
     }
+    private func effect(_ i:Int) -> String {
+        String(format:"%.2f",Assembly.effect(draft,i)).replacingOccurrences(of:".",with:",")
+    }
     var body: some View {
-        let level = Parts.selection(draft).map(\.level).max() ?? 1
-        VStack {
-            GeometryReader { g in
-                let w = g.size.width
-                let p = Placement(x:w*0.045,y:g.size.height/2,scale:w/144,angle:-Double.pi/2,depth:0.32,roll:roll)
-                DartLayer(dart:draft,poses:[p],size:g.size)
-            }.frame(height:125)
-            Slider(value:$roll,in:0...6.283).padding(.horizontal)
-            Form {
-                Section("Seviye \(store.player.level) · \(store.player.xp) XP") {
-                    TextField("Dart adı",text:$draft.name)
-                    picker("Uç","tip",$draft.tip)
-                    picker("Gövde","body",$draft.body)
-                    picker("Kanat","wing",$draft.wing)
-                    Picker("Malzeme",selection:$draft.metal) {
-                        ForEach(Parts.metals.indices,id:\.self){i in Text(Parts.metals[i]).tag(i)}
-                    }
-                    ScrollView(.horizontal,showsIndicators:false) {
-                        HStack { ForEach(Parts.colors.indices,id:\.self) { i in
-                            Circle().fill(Color(uiColor:Parts.colors[i])).frame(width:32,height:32)
-                                .overlay(Circle().stroke(i == draft.color ? Color.white : Color.clear,lineWidth:3))
-                                .padding(4).onTapGesture {draft.color = i}
-                        }}
-                    }
-                    Stepper("Ağırlık · \(draft.grams) g",value:$draft.grams,in:16...32)
-                    Button(level > store.player.level ? "Seviye \(level) gerekli" : "Yeni dart olarak kaydet ve kullan"){
-                        var p = store.player
-                        draft.id = UUID()
-                        draft.name = String(draft.name.prefix(28))
-                        p.darts.append(draft);p.selected = p.darts.count-1
-                        store.save(p)
-                    }.disabled(level > store.player.level || draft.name.isEmpty)
-                }
-                Section("Koleksiyon") {
-                    ForEach(store.player.darts.indices,id:\.self) { i in
+        VStack(spacing:0) {
+            preview
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    Text("Seviye \(store.player.level) · \(store.player.xp) XP").font(.footnote.bold())
+                    editor
+                    Divider()
+                    Text("Koleksiyon").font(.headline)
+                    ForEach(store.player.darts.indices,id:\.self){i in
+                        let d = store.player.darts[i]
                         Button {
-                            var p = store.player;p.selected = i;draft = p.active;store.save(p)
+                            var p = store.player
+                            p.selected = i
+                            draft = p.active
+                            store.save(p)
                         } label:{
-                            HStack { Text(store.player.darts[i].name);Spacer()
-                                if i == store.player.selected {Image(systemName:"checkmark")}
-                            }
+                            HStack {
+                                Image(uiImage:Assembly.side(Assembly.parts(d.indices))).resizable().scaledToFit().frame(width:100)
+                                Text(d.name)
+                                Spacer()
+                                if i == store.player.selected {Image(systemName:"checkmark.circle.fill")}
+                            }.frame(minHeight:48)
                         }
                     }
-                }
+                }.padding()
             }
         }.navigationTitle("Dartlarım").navigationBarTitleDisplayMode(.inline)
         .onAppear {draft = store.player.active}

@@ -208,10 +208,10 @@ struct Profile:View {
                     Label("\(n) ok · \(min(n,p.throwsMade))/\(n)",systemImage:p.throwsMade >= n ? "checkmark.seal.fill" : "scope")
                 }
             } else {
-                ForEach(["tip","body","wing"],id:\.self){k in
-                    let items = Parts.list(k)
+                ForEach(0..<4,id:\.self){i in
+                    let items = Assembly.groups[i]
                     let unlocked = items.filter{$0.level <= p.level}.count
-                    LabeledContent(k == "tip" ? "Uç" : k == "body" ? "Gövde" : "Kanat",value:"\(unlocked) / \(items.count)")
+                    LabeledContent(Assembly.labels[i],value:"\(unlocked) / \(items.count)")
                 }
                 NavigationLink("Dartlarım"){Workshop()}
             }
@@ -447,8 +447,8 @@ struct Playfield:View {
             let px = l.w/2+(Double(p.x)-l.w/2)*cos(angle)
             return Placement(x:px,y:p.y,scale:l.r/290*seat,angle:item.shot.yaw+angle,depth:item.shot.pitch(1)+flex,roll:0.42)
         }
-        if let f = table.flight {a.append(f.pose(l,time))}
-        else if !table.locked && table.match.player == 0 {a.append(grip.pose(l))}
+        if let f = table.flight {a.append(f.pose(l,time,hold:Assembly.grip(dart)))}
+        else if !table.locked && table.match.player == 0 {a.append(grip.pose(l,hold:Assembly.grip(dart)))}
         return a
     }
     var board:some View {
@@ -535,8 +535,8 @@ struct GameScreen:View {
             let d = store.player.active
             guard let m = stroke.release(radius:l.r,origin:l.origin) else {return}
             let profile = store.player.calibration ?? Adjustment()
-            let point = table.lesson ? m.point : m.tuned(profile,line:Parts.effect(d,0),power:Parts.effect(d,1))
-            let v = m.velocity(d.grams,Parts.effect(d,2))
+            let point = table.lesson ? m.point : m.tuned(profile,line:Assembly.effect(d,0),power:Assembly.effect(d,1))
+            let v = m.velocity(d.grams,Assembly.effect(d,2))
             table.start(point,store:store,speed:v,grip:grip(l,value.time),motion:m)
         }
     }
