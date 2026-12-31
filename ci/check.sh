@@ -3,7 +3,8 @@ set -euo pipefail
 bash ci/test.sh
 xcodebuild -project OcheDarts.xcodeproj -scheme OcheDarts -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/Derived CODE_SIGNING_ALLOWED=NO CODE_SIGN_ENTITLEMENTS="" build | tee build/build.log
 app=build/Derived/Build/Products/Debug-iphonesimulator/OcheDarts.app
-test -s "$app/Media/board-47.jpg"
+test -s "$app/Media/sisal.webp"
+test -s "$app/Media/pinch.png"
 codesign --force --sign - "$app"
 id=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys, re

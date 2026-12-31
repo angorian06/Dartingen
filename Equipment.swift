@@ -7,7 +7,22 @@ enum Media {
         guard let path = Bundle.main.path(forResource:name,ofType:nil,inDirectory:"Media") else { return UIImage() }
         return UIImage(contentsOfFile:path) ?? UIImage()
     }
-    static let board = image("board-47.jpg")
+    static let pinch = image("pinch.png")
+    static let board:UIImage = {
+        // Rectify the supplied face about the red bull (626,612).
+        let face = image("sisal.webp")
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width:1200,height:1200)
+        return UIGraphicsImageRenderer(size:size,format:format).image { renderer in
+            let c = renderer.cgContext
+            c.addEllipse(in:CGRect(origin:.zero,size:size))
+            c.clip()
+            c.interpolationQuality = .high
+            let sx:CGFloat = 600.0/574, sy:CGFloat = 600.0/594
+            face.draw(in:CGRect(x:600-626*sx,y:600-612*sy,width:1254*sx,height:1254*sy))
+        }
+    }()
     static let room = image("pub.jpg")
     static let wood = UIGraphicsImageRenderer(size:CGSize(width:440,height:900)).image { renderer in
         let context = renderer.cgContext
@@ -75,7 +90,7 @@ enum Media {
     }
     static func warm() {
         DispatchQueue.global(qos:.userInitiated).async {
-            for i in 0...26 { autoreleasepool { _ = hand(i) } }
+            for i in 12...26 { autoreleasepool { _ = hand(i) } }
         }
     }
 }

@@ -18,6 +18,6 @@ for group in parts.values():
         assert len(item['bonus'])==3 and 1<=item['level']<=20
         for row in item['segments']:
             assert len(row)==5 and row[4] in range(4) and row[1]>row[0]
-for f in ['pub.jpg','word.png','board-47.jpg']+[f'wing{i}.png' for i in range(100)]+[f'{i:02}.webp' for i in range(27)]:
+for f in ['pub.jpg','word.png','sisal.webp','pinch.png']+[f'wing{i}.png' for i in range(100)]+[f'{i:02}.webp' for i in range(27)]:
     assert (media/f).stat().st_size>0,f
-print('OK: plist, scheme, native sources, 150 parts, 130 images')
+print('OK: plist, scheme, native sources, 150 parts, 131 images')

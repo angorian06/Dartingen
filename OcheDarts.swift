@@ -128,6 +128,13 @@ struct Home:View {
             GeometryReader { g in
                 ZStack {
                     Image(uiImage:Media.room).resizable().scaledToFill()
+                        .overlay(GeometryReader { room in
+                            let width = room.size.width
+                            Image(uiImage:Media.board).resizable()
+                                .frame(width:width*0.422,height:width*0.422)
+                                .brightness(-0.06)
+                                .position(x:width*0.5,y:room.size.height*0.307)
+                        })
                         .frame(width:g.size.width,height:g.size.height).clipped()
                     LinearGradient(colors:[.black.opacity(0.18),.clear,.black.opacity(0.84),.black],startPoint:.top,endPoint:.bottom)
                     ScrollView(showsIndicators:false) {
@@ -192,7 +199,7 @@ struct Profile:View {
                             ForEach(hits.indices,id:\.self){i in
                                 let point = hits[i]
                                 Circle().fill(i >= hits.count-3 ? Color.white : Color.orange.opacity(0.6)).frame(width:7,height:7)
-                                    .shadow(color:.orange,radius:6).position(x:r+point.x*r/231,y:r-point.y*r/227)
+                                    .shadow(color:.orange,radius:6).position(x:r+point.x*r/225,y:r-point.y*r/225)
                             }
                         }).clipped()
                 }
@@ -322,19 +329,21 @@ struct Landed {
         message = "Yukarı kaydır ve bırak";locked = false
     }
 }
-struct ThumbMask:Shape {
-    let front:Bool, full:Bool
+// Only the part of the thumb that crosses the barrel belongs in front.
+struct PinchLayer:Shape {
+    let front:Bool
     func path(in rect:CGRect) -> Path {
-        if full {return Path(rect)}
-        var p = Path()
-        if !front {p.addRect(rect)}
-        let outline:[(Double,Double)] = [(-15,1),(2,0),(26,3),(34,38),(-15,38)]
-        for (i,pt) in outline.enumerated() {
-            let xy = CGPoint(x:CGFloat(pt.0+94)*rect.width/390,y:CGFloat(pt.1+135)*rect.height/480)
-            if i == 0 {p.move(to:xy)} else {p.addLine(to:xy)}
-        }
-        p.closeSubpath()
-        return p
+        let sx = rect.width/1024, sy = rect.height/1536
+        func pt(_ x:CGFloat,_ y:CGFloat) -> CGPoint {CGPoint(x:x*sx,y:y*sy)}
+        var path = Path()
+        if !front {path.addRect(rect)}
+        path.move(to:pt(136,266))
+        path.addLine(to:pt(247,269))
+        path.addCurve(to:pt(327,321),control1:pt(278,274),control2:pt(302,290))
+        path.addLine(to:pt(389,450))
+        path.addLine(to:pt(141,450))
+        path.closeSubpath()
+        return path
     }
 }
 struct Arm:View {
@@ -349,13 +358,28 @@ struct Arm:View {
         let wrist = 0.37-0.12*a.bend-0.26*a.flick-0.22*swing
         let x = a.x+l.r*(-0.05*swing+0.75*retreat)
         let y = a.y+l.r*(2.6*retreat-0.08*swing)
-        if !front || phase <= 0.16 {
-            Image(uiImage:Media.hand(id)).resizable()
+        // Both halves use the same grip pivot as the 3D barrel.
+        let open = smooth((progress + 0.09*a.flick - 0.065)/0.105)
+        let scale = a.k*0.131
+        let tilt = -0.16+0.105*a.bend+0.18*a.flick-0.12*swing
+        let fade = 1-smooth((progress-0.05)/0.40)
+        if open < 1 {
+            Image(uiImage:Media.pinch).resizable()
+                .frame(width:1024*scale,height:1536*scale)
+                .clipShape(PinchLayer(front:front),style:FillStyle(eoFill:true))
+                .mask(LinearGradient(stops:[.init(color:.white,location:0.66),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom)
+                    .mask(LinearGradient(stops:[.init(color:.white,location:0.88),.init(color:.clear,location:1)],startPoint:.leading,endPoint:.trailing)))
+                .saturation(0.55).contrast(1.12)
+                .rotationEffect(.radians(tilt),anchor:UnitPoint(x:247.0/1024,y:290.0/1536))
+                .position(x:x+265*scale,y:y+478*scale)
+                .opacity(0.58*(1-open)*fade)
+        }
+        if !front && open > 0 {
+            Image(uiImage:Media.hand(max(12,id))).resizable()
                 .frame(width:390*k,height:480*k)
-                .clipShape(ThumbMask(front:front,full:phase > 0.16),style:FillStyle(eoFill:true))
                 .rotationEffect(.radians(wrist),anchor:UnitPoint(x:94.0/390,y:135.0/480))
                 .position(x:x+101*k,y:y+105*k)
-                .opacity(1-smooth((progress-0.05)/0.40))
+                .opacity(open*fade)
         }
     }
 }
@@ -430,8 +454,6 @@ struct Playfield:View {
     var board:some View {
         let l = layout
         return Image(uiImage:Media.board).resizable()
-            .frame(width:l.r*1254/610,height:l.r*1254/622)
-            .offset(x:l.r*5/610,y:-l.r*6/622)
             .frame(width:2*l.r,height:2*l.r).clipShape(Circle())
             .background(Circle().fill(Color(red:1,green:0.78,blue:0.46)).scaleEffect(1.036))
             .overlay(Circle().stroke(Color(red:1,green:0.96,blue:0.8),lineWidth:1.5).scaleEffect(1.02))
