@@ -23,15 +23,71 @@ workflows:
     scripts:
       - name: Validate game
         script: bash ci/test.sh
-      - name: Configure signing and build
+      - name: Check Dartingen profile and prepare export settings
         script: |
           set -eu
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $PROJECT_BUILD_NUMBER" Info.plist
-          xcode-project use-profiles
-          xcode-project build-ipa --project "$CM_BUILD_DIR/OcheDarts.xcodeproj" --scheme OcheDarts
+          mkdir -p build/ios/ipa
+          security find-identity -v -p codesigning
+          python3 - <<'PY'
+          from pathlib import Path
+          import datetime, plistlib, subprocess
+          bundle = 'com.dartingen.game'
+          home = Path.home() / 'Library'
+          folders = [home/'Developer/Xcode/UserData/Provisioning Profiles',
+                     home/'MobileDevice/Provisioning Profiles']
+          profiles = []
+          for folder in folders:
+              for file in folder.glob('*.mobileprovision'):
+                  raw = subprocess.run(['security','cms','-D','-i',str(file)],capture_output=True)
+                  if raw.returncode:
+                      continue
+                  obj = plistlib.loads(raw.stdout)
+                  ent = obj['Entitlements']
+                  if ent.get('application-identifier','').partition('.')[2] != bundle:
+                      continue
+                  if obj.get('ProvisionedDevices') or obj.get('ProvisionsAllDevices') or ent.get('get-task-allow'):
+                      continue
+                  if obj['ExpirationDate'] <= datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):
+                      continue
+                  print('Found App Store profile:', obj['Name'])
+                  profiles.append(obj)
+          if not profiles:
+              raise SystemExit('No valid installed App Store profile for com.dartingen.game. Check dartingen_profile in Codemagic.')
+          p = max(profiles,key=lambda x:x['CreationDate'])
+          team = p['TeamIdentifier'][0]
+          profile = p['UUID']
+          ent = p['Entitlements']
+          wanted = plistlib.loads(Path('OcheDarts.entitlements').read_bytes())
+          for key, values in wanted.items():
+              allowed = ent.get(key, [])
+              if '*' not in allowed and not all(value in allowed for value in values):
+                  print('Check profile capability:', key)
+          opts = dict(method='app-store-connect', destination='export', signingStyle='manual',
+                      teamID=team, provisioningProfiles={bundle:profile},
+                      signingCertificate='Apple Distribution', manageAppVersionAndBuildNumber=False)
+          Path('build/ExportOptions.plist').write_bytes(plistlib.dumps(opts))
+          Path('build/team').write_text(team)
+          Path('build/profile').write_text(profile)
+          PY
+      - name: Archive signed application with Xcode
+        script: |
+          set -euo pipefail
+          xcodebuild -project OcheDarts.xcodeproj -scheme OcheDarts -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$PWD/build/Dartingen.xcarchive" \
+            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$(cat build/team)" \
+            PROVISIONING_PROFILE_SPECIFIER="$(cat build/profile)" \
+            CODE_SIGN_IDENTITY="Apple Distribution" CURRENT_PROJECT_VERSION="$PROJECT_BUILD_NUMBER" \
+            archive 2>&1 | tee build/archive.log
+      - name: Export TestFlight IPA
+        script: |
+          set -euo pipefail
+          xcodebuild -exportArchive -archivePath "$PWD/build/Dartingen.xcarchive" \
+            -exportOptionsPlist "$PWD/build/ExportOptions.plist" \
+            -exportPath "$PWD/build/ios/ipa" 2>&1 | tee build/export.log
+          ls build/ios/ipa/*.ipa
     artifacts:
       - build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
+      - build/*.log
     publishing:
       app_store_connect:
         auth: integration
