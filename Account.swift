@@ -5,7 +5,7 @@ import CryptoKit
 
 struct Dart: Codable, Equatable, Identifiable {
     var id = UUID()
-    var name = "Oche 01"
+    var name = "Dartingen 01"
     var tip = 0, body = 0, wing = 0, color = 0, metal = 0, grams = 23
 }
 struct Player: Codable, Equatable {

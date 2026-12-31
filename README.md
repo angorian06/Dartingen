@@ -1,10 +1,10 @@
-# Oche Darts 3D · İlk native iOS sürümü
+# Dartingen · İlk native iOS sürümü
 
 SwiftUI, SceneKit ve iOS 16+. Proje herhangi bir web sunucusu olmadan bilgisayara karşı oynanabilecek şekilde hazırlandı. Bu kaynak paketinin ilk Xcode derlemesi henüz doğrulanmadı.
 
 ## Mac olmadan ilk kontrol
 
-1. ZIP'i aç. İçindekileri ayrı bir özel Git deposunun köküne ekle. GitHub'da tarayıcıdan yükleme sınırına takılırsan GitHub Desktop ile dosyaları depoya kopyalayıp commit ve push yap. codemagic.yaml ve OcheDarts.xcodeproj aynı seviyede olmalı. Eski web projesini koru.
+1. Proje kökünde codemagic.yaml ve OcheDarts.xcodeproj aynı seviyede olmalı. OcheDarts proje dosyasının teknik adıdır. Oyunun adı Dartingen.
 2. Codemagic içinde Add application ile depoyu bağla. YAML yapılandırmasını seç. Start new build üzerinden ilgili dalı ve **ios-check** akışını başlat. Bu akış Apple hesabı, sertifika veya API anahtarı kullanmaz. TestFlight'a yükleme yapmaz.
 3. Derleme günlüğünde Swift kural testlerini kontrol et. Artifacts içindeki Home.png ve Match.png dosyalarını aç. Logo, tahta, yarı saydam el, ok ve iki skor görünmeli. Simülatör kontrolü uygulamanın çalışmaya devam ettiğini sınar. Görsel hizalamayı elle kontrol et.
 4. Bir hata çıkarsa ilk error satırını ve çevresindeki günlük satırlarını incele. Anahtar ve sertifikaları paylaşma.

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 @main
-struct OcheDartsApp:App {
+struct DartingenApp:App {
     @StateObject private var store = PlayerStore()
     var body: some Scene {
         WindowGroup {
@@ -23,7 +23,15 @@ struct Home:View {
                 }.ignoresSafeArea()
                 LinearGradient(colors:[.black.opacity(0.65),.black.opacity(0.1),.black.opacity(0.95)],startPoint:.top,endPoint:.bottom).ignoresSafeArea()
                 VStack(spacing:18) {
-                    Image(uiImage:Media.brand).resizable().scaledToFit().frame(maxWidth:280,maxHeight:66)
+                    HStack(spacing:9) {
+                        Image(systemName:"target").font(.system(size:39,weight:.bold)).foregroundColor(.orange)
+                        (Text("DART").foregroundColor(.white) + Text("INGEN").foregroundColor(Color(red:1,green:0.46,blue:0.19)))
+                            .font(.system(size:42,weight:.black)).italic().tracking(-1.6)
+                            .lineLimit(1).minimumScaleFactor(0.55)
+                    }
+                    .accessibilityElement(children:.ignore)
+                    .accessibilityLabel("Dartingen")
+                    .frame(maxWidth:300,minHeight:66)
                     Text("\(store.player.name)   ·   Sv. \(store.player.level)   ·   \(store.player.xp) XP").font(.headline)
                     Spacer(minLength:4)
                     Picker("Oyun",selection:$mode){
