@@ -9,9 +9,28 @@ id=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" "$app"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+# Some iPhones expose more than one display. Use the primary ID reported
+# by this simulator, retaining the default for single-display runtimes.
+display=""
+capture() {
+  local path="$1" diagnostic
+  if [[ -z "$display" ]]; then
+    if diagnostic=$(xcrun simctl io "$id" screenshot "$path" 2>&1); then
+      return 0
+    fi
+    display=$(printf '%s\n' "$diagnostic" | sed -nE 's/^[[:space:]]*--display=([0-9]+)[[:space:]].*[(]primary[)].*/\1/p')
+    if [[ ! "$display" =~ ^[0-9]+$ ]]; then
+      printf '%s\n' "$diagnostic" >&2
+      return 1
+    fi
+    echo "Using primary display $display"
+  fi
+  xcrun simctl io "$id" screenshot "--display=$display" "$path"
+}
 for screen in Home Match; do
   pid=$(xcrun simctl launch --terminate-running-process "$id" "$bundle" "-preview${screen}" | awk '{print $NF}')
   sleep 5
-  xcrun simctl io "$id" screenshot "build/$screen.png"
+  capture "build/$screen.png"
+  test -s "build/$screen.png"
   kill -0 "$pid"
 done
