@@ -95,7 +95,8 @@ struct Home:View {
                         Toggle("Cam el",isOn:option(\.glassOn))
                         Button("Kalibrasyon"){panel = .lesson}
                         NavigationLink("Hesabım ve iCloud"){AccountScreen()}
-                        NavigationLink("Gizlilik"){Text("İlerleme cihazında saklanır. Yalnızca yedeklemeyi seçersen özel iCloud alanına aktarılır. Çevrimiçi oyun tarayıcıdaki ayrı oturumunu kullanır.").padding()}
+                        NavigationLink("Gizlilik politikası") { DartingenHelp(privacy: true) }
+                        NavigationLink("Destek") { DartingenHelp(privacy: false) }
                     }
                 case .lesson:
                     Section("Atış kalibrasyonu") {
@@ -658,4 +659,61 @@ struct GameScreen:View {
             Button("Vazgeç",role:.cancel){}
         }
     }
+}
+
+private struct DartingenHelp: View {
+    let privacy: Bool
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Link("AppOptInfo@gmail.com", destination: URL(string: "mailto:AppOptInfo@gmail.com")!)
+                Text(privacy ? Self.policy : Self.support)
+                    .fixedSize(horizontal: false, vertical: true)
+                Link("Web oyununun gizlilik politikası", destination: URL(string: "https://oche-darts-kh26.niftyspool8192.chatgpt.site/pub/privacy.html")!)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .textSelection(.enabled)
+        }
+        .navigationTitle(privacy ? "Gizlilik politikası" : "Destek")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+    private static let policy = """
+Dartingen · iOS
+31 Aralık 2026 · Bu politika iPhone ve iPad uygulamasını ve destek taleplerini kapsar. Misafir olarak çevrimdışı oynayabilirsin. Reklam, davranış takibi veya üçüncü taraf analiz aracı kullanmıyoruz.
+
+Cihazında saklananlar
+Oyun, kaldığın yerden devam edebilmen için oyuncu adını, maç ve atış istatistiklerini, son isabet konumlarını, dart koleksiyonunu ve seçimini, kalibrasyon değerlerini, ses, titreşim ve el görünümü tercihlerini cihazda saklar. Atışları hesaplamak için dokunma hareketleri kullanılır. Kamera görüntüsü alınmaz. Aynı cihazdaki misafirler yerel kaydı görebilir.
+
+Apple ile giriş ve iCloud
+Giriş isteğe bağlıdır. Apple’dan adını veya e-postanı istemeyiz. Uygulama, oturumu doğrulamak ve özel iCloud alanındaki yedeği bulmak için Apple’ın uygulamaya özel kullanıcı kimliğini ve bundan türetilen bir kayıt anahtarını kullanır. Girişte mevcut yedek kontrol edilir. Şimdi yedekle dediğinde oyuncu kaydın Apple’ın özel CloudKit alanına yazılır. Apple, oturum ve bulut hizmetlerini kendi gizlilik koşullarına göre işletir.
+
+Tarayıcıda çevrimiçi oyun
+Çevrimiçi maçlar ve sıralama ayrı bir web oturumunda açılır. Uygulama yerel oyuncu kaydını bu bağlantıyla göndermez. Web oyunu tarayıcıda rastgele bir kimlik kullanır. Eşleştirme ve puanlama için sunucuya kimlik, oyun türü, atış ve maç bilgileri iletilir. Kısa oyuncu kodu ve sonuçlar günlük sıralamada görünebilir. Web verileri ve saklama süreleri için web oyununun gizlilik metnine bak.
+
+Destek talepleri
+E-posta gönderirsen adresini, mesajını ve eklerini talebini yanıtlamak için kullanırız. İletiler e-posta sağlayıcımız Google üzerinden işlenir. Yazışmaları talep sonuçlanana kadar, sonrasında yalnızca yasal yükümlülükler veya bir uyuşmazlık için gerektiği sürece saklarız. Kişisel verileri satmayız veya reklam amacıyla paylaşmayız.
+
+Saklama ve silme
+Yerel kayıt ve geri yükleme öncesi saklanan önceki kopya uygulama verilerinde kalır. Cihazdan kaldırmak için iOS ayarlarında Uygulamayı Sil seçeneğini kullan. Uygulamayı Boşalt verileri korur. iCloud yedeği ayrı kalır. Önce Ayarlar → Hesabım ve iCloud bölümünde aynı hesapla giriş yap, Yedeği kontrol et ve varsa Bulut yedeğini sil seçeneğini onayla. Misafir moduna dönmek kayıtları silmez. Cihazın sistem yedeklerini ayrıca Apple ayarlarından yönetebilirsin.
+
+Tercihlerin ve iletişim
+iCloud’u kullanmadan oynayabilirsin. Apple ile giriş iznini Apple hesabı ayarlarından kaldırabilirsin. Önce ihtiyacın olmayan bulut yedeğini sil. Erişim, düzeltme, silme, itiraz ve diğer gizlilik taleplerini Dartingen desteğine gönderebilirsin. Cihazındaki ve özel iCloud alanındaki içerikleri doğrudan yönetmen gerekebilir. Değişiklikler bu sayfada tarih bilgisiyle duyurulur.
+"""
+    private static let support = """
+Nasıl atış yaparım?
+Maça başla ile 301, 501 veya Cricket seç. Parmağını eldeki darttan hedefe doğru kaydır ve bırak. Yönü ve hızı Antrenman bölümünde deneyebilirsin.
+
+Atışlar sürekli aynı tarafa gidiyor
+Kalibrasyon bölümünde iki turda 15’er atış yap. Kabul ile öneriyi uygula veya Vazgeç ile mevcut ayarı koru. Sıfırla kişisel kalibrasyonu temizler.
+
+İlerlememi nasıl taşırım?
+Eski cihazda Ayarlar → Hesabım ve iCloud → Şimdi yedekle yolunu kullan. Yeni cihazda aynı Apple ve iCloud hesabıyla giriş yap. Yedeği kontrol et ile kaydı inceleyip Buluttan geri yükle seçeneğini kullan. Boş bir kaydı yedekleyerek eski kaydın üzerine yazma.
+
+Oyun açılmıyor veya bağlantı kurulamıyor
+Oyunu yeniden aç ve güncellemeleri kontrol et. Çevrimiçi oyun için tarayıcı bağlantısını, yedekleme için iCloud erişimini kontrol et. Yedeğini doğrulamadan uygulamayı silme.
+
+Dartingen desteğine yaz
+Cihaz modeli, iOS sürümü, oyun sürümü ve sorunu tekrarlama adımlarını ekle. Ekran görüntülerindeki kişisel bilgileri gizle. Parola veya doğrulama kodu gönderme. Gizlilik ve veri silme talepleri için de aynı adresi kullanabilirsin.
+"""
 }
